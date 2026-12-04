@@ -96,3 +96,6 @@ On a CPU runtime HF direct was ~200 MB/s (8 streams) vs Drive ~50-70 MB/s.
   `MyDrive/colab_model_server/engines/llama.cpp_1579b02545_cuda_sm80.tar`). Weights from Hugging Face to the runtime
   disk in 168 s. Cold start 17.3 s, decode 68.8 tok/s, prefill 3,413 tok/s (16K prompt, TTFT 4.74 s), MTP acceptance
   31-45%, 43 GB VRAM. Port 8080 is taken by Colab: use another port for llama-server. Runtime deleted, no sessions left.
+- 2026-12-04 10:47 UTC (Mac, CLI): one `colab new --gpu L4 --high-mem` request for the Qwen4 Q4 L4 test returned 503
+  Service Unavailable; no runtime created, no retry. User chose to skip the L4 for now, so `l4/llama/qwen4-35b-a3b-q4`
+  is still untested.
