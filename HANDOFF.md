@@ -91,3 +91,8 @@ On a CPU runtime HF direct was ~200 MB/s (8 streams) vs Drive ~50-70 MB/s.
   non-thinking sampling. Not run on a GPU yet. vLLM (PR #71659) and SGLang (PR #55182; its RTX PRO 6000 recipe is
   NVFP4 + DFlash2, ~320 tok/s) have no released Qwen4 support yet; worth a G4 notebook once they ship. The llama.cpp
   bump also touches the Inkling llama notebooks.
+- 2026-12-04 (cloud + Mac, CLI): A100 80 GB test of `llama/qwen4-35b-a3b-q8` (Q8_0 + MTP draft, 262K ctx), one CLI
+  request, ~23 min billed (15 min of it compiling llama.cpp; the sm80 build is now cached at
+  `MyDrive/colab_model_server/engines/llama.cpp_1579b02545_cuda_sm80.tar`). Weights from Hugging Face to the runtime
+  disk in 168 s. Cold start 17.3 s, decode 68.8 tok/s, prefill 3,413 tok/s (16K prompt, TTFT 4.74 s), MTP acceptance
+  31-45%, 43 GB VRAM. Port 8080 is taken by Colab: use another port for llama-server. Runtime deleted, no sessions left.
