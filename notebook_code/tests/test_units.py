@@ -127,7 +127,7 @@ class Catalog(unittest.TestCase):
         self.assertEqual(llama["engines"], ["llama"])
         self.assertTrue(all(not x.startswith("qwen-image") for x in llama["prefetch"]))
         self.assertIn("inkling-2-mini-q8", llama["prefetch"])
-        self.assertEqual(recommend.for_engine("llama", 24.2)["prefetch"], ["inkling-2-mini-iq4"])
+        self.assertEqual(recommend.for_engine("llama", 24.2)["prefetch"], ["inkling-2-mini-iq4", "qwen4-35b-a3b-q4"])
         self.assertNotIn("ornith-1.5-122b-q4", llama["prefetch"])        # removed from the plan
         vllm = recommend.for_engine("vllm", 24.2)
         self.assertEqual(vllm["engines"], ["vllm"])
@@ -292,6 +292,26 @@ class Commands(unittest.TestCase):
         thinking = backends.llama_command({**e, "thinking": True, "extra_args": ["--x", "1"]}, "p", 1, "b")
         self.assertNotIn("--reasoning", thinking)
         self.assertEqual(thinking[-2:], ["--x", "1"])
+        self.assertNotIn("-md", args)
+
+    def test_llama_command_mtp_sidecar(self):
+        e = entry("m", backend="llama", draft_file="mtp-m.gguf", extra_args=["--x", "1"])
+        args = backends.llama_command(e, "/models/m/m.gguf", 1024, "llama-server")
+        val = lambda flag: args[args.index(flag) + 1]
+        self.assertEqual(val("-md"), "/models/m/mtp-m.gguf")
+        self.assertEqual(val("--spec-draft-n-max"), "3")
+        self.assertEqual(args[-2:], ["--x", "1"])
+
+    def test_qwen4_catalog_entries(self):
+        from notebook_code import recommend
+        by = catalog.by_id(catalog.load())
+        q8, q4 = by["qwen4-35b-a3b-q8"], by["qwen4-35b-a3b-q4"]
+        self.assertIn(q8["draft_file"], q8["files"])
+        for e in (q8, q4):
+            self.assertIn("per_layer_token_embd.weight=CPU", e["extra_args"])
+            self.assertFalse(e.get("thinking", False))
+        plan = set(recommend.notebook_plan())
+        self.assertTrue({("g4", "llama", q8["id"]), ("a100", "llama", q8["id"]), ("l4", "llama", q4["id"])} <= plan)
 
     def test_vllm_command(self):
         e = entry("v", backend="vllm", tool_parser="qwen3_coder", reasoning_parser="qwen3", language_model_only=True)
@@ -2789,7 +2809,8 @@ class Inkling2Mini(unittest.TestCase):
         by = catalog.by_id(catalog.load())
         plan = recommend._ENGINE_PREFETCH["llama"]
         self.assertEqual((plan["g4"], plan["a100_80"], plan["l4"]),
-                         (["inkling-2-mini-q8"], ["inkling-2-mini-q8"], ["inkling-2-mini-iq4"]))
+                         (["inkling-2-mini-q8", "qwen4-35b-a3b-q8"], ["inkling-2-mini-q8", "qwen4-35b-a3b-q8"],
+                          ["inkling-2-mini-iq4", "qwen4-35b-a3b-q4"]))
         for runtime, rows in plan.items():
             self.assertFalse({"nemotron-3.5-bolt-74b-iq2", "sage-a1.5-q4"} & set(rows), runtime)
         self.assertIsNone(catalog.why_not(by["inkling-2-mini-q8"], 95.6, 167, 253, "120"))

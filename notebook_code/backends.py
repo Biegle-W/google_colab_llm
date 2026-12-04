@@ -104,6 +104,11 @@ def llama_command(entry, model_path, ctx, llama_bin, port=None):
         # Read the GGUF from Drive in one sequential pass, not by page faults. llama.cpp replaced
         # --no-mmap with --load-mode (none = plain reads, no memory map).
         args += ["--load-mode", "none"]
+    if entry.get("draft_file"):
+        # Speculative-decoding head shipped as a sidecar GGUF next to the model (e.g. Qwen4's MTP layer);
+        # llama.cpp reads the draft type from the file itself.
+        args += ["-md", os.path.join(os.path.dirname(str(model_path)), entry["draft_file"]),
+                 "--spec-draft-n-max", str(entry.get("draft_tokens", 3))]
     return args + list(entry.get("extra_args", []))
 
 

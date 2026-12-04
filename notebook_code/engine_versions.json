@@ -3,10 +3,10 @@
     "repo": "ggml-org/llama.cpp",
     "source": "git",
     "track": "tag:^b\\d+$",
-    "version": "44d50873b56b568c28ef2ad8d6445069feaa9fbd",
-    "label": "b12648",
+    "version": "1579b02545274244eb159d204218d8dfab37baf0",
+    "label": "b12977",
     "tested": "4c3c5810f87efe177949f1b85ae509d38a2a311f",
-    "updated": "2026-11-25"
+    "updated": "2026-12-04"
   },
   "comfyui": {
     "repo": "Comfy-Org/ComfyUI",

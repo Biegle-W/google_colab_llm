@@ -79,3 +79,11 @@ On a CPU runtime HF direct was ~200 MB/s (8 streams) vs Drive ~50-70 MB/s.
   IQ3_S alone vs 167 tok/s); (4) then the 15db690 engine retests (llama b12648, comfyui v0.46.2, tensorfold v1.3.4,
   ninfer 520d9ce6, basalt v0.5.5, strata-nvfp4 nvfp4.7). Log each run here and push; for a break in `notebook_code/`,
   fix it with the tests passing or log the exact error here for the cloud session to fix.
+- 2026-12-04 (cloud, branch `claude/project-thread-l9viwp`): **Qwen4-35B-A3B** (released 2026-12-04, the only open
+  Qwen4 so far) added on llama.cpp for every runtime, with llama.cpp moved to b12977 (Qwen4 support landed in b12971).
+  G4 and A100 80 GB: `llama/qwen4-35b-a3b-q8` (ggml-org Q8_0, 59.4 GB, + 2 GB MTP head via `-md`, 262K context).
+  L4: `llama/qwen4-35b-a3b-q4` (Q4_K_M, 36 GB, `--fit` puts a few experts in RAM, 32K). The 20B n-gram table is
+  pinned to RAM (`-ot per_layer_token_embd.weight=CPU --lazy-mode off`). Thinking off by default with the card's
+  non-thinking sampling. Not run on a GPU yet. vLLM (PR #71659) and SGLang (PR #55182; its RTX PRO 6000 recipe is
+  NVFP4 + DFlash2, ~320 tok/s) have no released Qwen4 support yet; worth a G4 notebook once they ship. The llama.cpp
+  bump also touches the Inkling llama notebooks.
