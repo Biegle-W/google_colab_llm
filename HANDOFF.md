@@ -29,6 +29,10 @@ browser, so you do the browser part.
 7. Commits: run the tests first and commit only if they pass:
    `python3 -m unittest discover -s notebook_code/tests -t .` (224 tests, all pass on main at b074568).
    No model IDs in commits or code comments. No pull requests unless asked.
+8. **Weights for test runs come straight from Hugging Face** onto the runtime (no approval needed). Drive copies
+   (`MyDrive/colab_model_server/models/`) are for the user's own manual runs. Ask the user for the Drive mount consent
+   only when Hugging Face is rate-limited or unavailable, or when Drive would be faster. Each route is the other's
+   fallback.
 
 ## What to run (the planned test block)
 
