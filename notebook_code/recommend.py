@@ -12,10 +12,10 @@ ENGINES = ("llama", "vllm", "sglang", "diffusers", "strata", "maya", "tensorfold
 _ENGINE_PREFETCH = {
     "llama": {
         "t4": [],
-        "l4": ["inkling-2-mini-iq4"],
+        "l4": ["inkling-2-mini-iq4", "qwen4-35b-a3b-q4"],
         "a100_40": ["qwen3.8-27b-q8", "inkling-2-mini-q8", "flash-next-iq1s"],
-        "a100_80": ["inkling-2-mini-q8"],  # Nemotron 3.5 Bolt and Sage A1.5 retired 2026-11-22
-        "g4": ["inkling-2-mini-q8"],  # same file as the A100's
+        "a100_80": ["inkling-2-mini-q8", "qwen4-35b-a3b-q8"],  # Nemotron 3.5 Bolt and Sage A1.5 retired 2026-11-22
+        "g4": ["inkling-2-mini-q8", "qwen4-35b-a3b-q8"],  # same files as the A100's
     },
     "vllm": {
         "t4": [],

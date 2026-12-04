@@ -54,6 +54,7 @@ Measured with the notebooks' hub on real Colab runtimes, one request at a time; 
 
 | Engine | Model notebook | Prefill | Time to first token | Decode | Cold start |
 |---|---|---|---|---|---|
+| llama.cpp | `qwen4-35b-a3b-q8` | 3,413 tok/s | 4.74 s | 69 tok/s | 17 s |
 | SGLang | `qwen3.8-27b-w4a16-sglang` | 2,018 tok/s | 1.76 s | 74 tok/s | 17.6 min |
 | Strata | `flash-next-strata-iq3-s` | next run | next run | 167 tok/s | 29.6 min |
 | TensorFold | `qwen3.8-27b-exl3-2bpw` | next run | next run | 144 tok/s | 5.9 min |
