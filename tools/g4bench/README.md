@@ -1,0 +1,13 @@
+# G4 benchmark queue (run inside a Colab notebook)
+
+Helpers a Claude session uses to test many engines back to back on one Colab GPU runtime, downloading weights
+straight from Hugging Face (no Drive). Started from a G4 notebook's code cell 1 (after the hub-code cell):
+
+    import subprocess; subprocess.run("cd /content && git clone -q --depth 1 -b <branch> https://github.com/Biegle-W/google_colab_llm.git g4bench_repo && cp -r g4bench_repo/tools/g4bench /content/", shell=True)
+    subprocess.Popen("cd /content && git clone -q --depth 1 -b main https://github.com/Biegle-W/google_colab_llm.git repo_main && nohup python3 -u g4bench/bgbuild.py > bgbuild.log 2>&1 &", shell=True)
+
+then, once the notebook's own hub is up, `exec(open('/content/g4bench/g4queue.py').read())` in a new cell.
+
+- `bgbuild.py`: builds every engine of the queue in the background (writes `/content/built_<engine>` markers).
+- `g4queue.py`: measures the notebook's model, then switches the hub to each queued engine + model, measures cold
+  start, prefill and decode (`bench.py`), deletes the model and moves on. Results go to `/content/g4_results.jsonl`.
