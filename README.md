@@ -19,6 +19,51 @@ The full list of notebooks is in [`notebooks/README.md`](notebooks/README.md) (a
 [`notebook_code/ENGINE_MATRIX.md`](notebook_code/ENGINE_MATRIX.md). Settings are
 `settings/settings_<engine>.json`; weights and builds share Drive.
 
+## Read first: rules for anyone working on this repo
+
+This README is the one document for this repo: the user's standing rules, how to develop and test, the results, and
+the Log. It replaces the old `HANDOFF.md`; `CLAUDE.md` only loads this file. Several Claude sessions work here (cloud
+sessions and one on the user's computer), so **read this whole section before touching code or Colab, and add to the
+[Log](#log) when you finish something.** When the user disagrees with this file, the user wins: then update it.
+
+### The user's rules (standing, do not relax)
+
+1. **Runtimes:** G4 (RTX PRO 6000 Blackwell, 96 GB) first, then **A100 80 GB only** (never the 40 GB A100), L4 last.
+   Never H100 or T4. On an L4, run the L4 notebooks (`notebooks/l4-rtx4070ti/`), never the G4 test plan. After
+   connecting, check `!nvidia-smi --query-gpu=name,memory.total --format=csv`: an A100 under ~80 GB must be
+   disconnected and deleted at once (Runtime → Disconnect and delete runtime).
+2. **No retry loops.** One request per GPU type when the user says go. If refused, stop and tell the user. Repeated
+   requests got the account blocked before. Never send two GPU requests at once from different sessions.
+3. **Ask before starting an expensive GPU runtime** unless the user just told you to. Billing starts at assignment.
+4. **Never let a GPU runtime sit idle, and stop it when done** (Runtime → Disconnect and delete runtime, or
+   `colab stop`), then confirm nothing is left running (Manage sessions). Tell the user the moment a runtime is up.
+   Prestage files and build engines before connecting a GPU (or on a CPU runtime), and never let a GPU wait on a
+   consent click.
+5. **Secrets** (HF token, Tailscale key, hub API key, Cloudflare token) live in Colab Secrets or the user's private
+   Drive (`MyDrive/colab_model_server/access/`). Never put them in git, notebooks, chat or logs.
+6. Ask before adding new models or engines.
+7. **Commits:** run the tests first and commit only if they pass (see [Developing](#developing)). No model IDs in
+   commits or code comments. No pull requests unless asked.
+8. **Weights for test runs come straight from Hugging Face** onto the runtime (no approval needed). Drive copies
+   (`MyDrive/colab_model_server/models/`) are for the user's own manual runs. Ask the user for the Drive mount consent
+   only when Hugging Face is rate-limited or unavailable, or when Drive would be faster. Each route is the other's
+   fallback.
+9. **One download per set of weights:** engines that use the same weights are tested in the same runtime off one
+   download (a combined notebook is fine). Never download the same weights again for another engine.
+10. **Get runtimes with the Colab CLI by default**; use the Colab website only when the CLI does not work (see
+    [Testing on Colab GPUs](#testing-on-colab-gpus)).
+
+### Developing
+
+- Tests must pass before any commit: `python3 -m unittest discover -s notebook_code/tests -t .`
+- Notebooks are generated: edit `notebook_code/`, then `python3 -m notebook_code.make_engine_notebooks`. Never edit
+  a notebook by hand.
+- Engine versions are pinned in `notebook_code/engine_versions.json`; check and apply updates with
+  `python3 tools/engine_updates.py` (`--apply` also regenerates the notebooks and README and runs the tests).
+- The results tables below are generated from `results/results.csv` by `python3 -m notebook_code.results_table`:
+  edit the CSV, not the tables between the `RESULTS` markers.
+- `python tools/check_notebooks.py` (also the `notebooks` GitHub Actions check) rejects notebooks with outputs.
+
 <!-- RESULTS:START -->
 
 ## Tested on Colab
@@ -97,12 +142,11 @@ kept after the runtime stops. Without a browser:
 Use a Pro runtime with an **L4** (RTX 4070 Ti class), **A100 80 GB**, or **G4** (RTX PRO 6000 Blackwell) GPU. The L4 uses the same Ada chip as an RTX 4070 Ti with 24 GB, at about 300 GB/s and 72 W, so it is much slower than a 4090. For the A100, pick **High-RAM** in Change runtime type: that gives the 80 GB GPU these notebooks are sized for.
 
 ## Code
-`notebook_code/` is the Python package behind the hub notebooks (hub server, Drive model store, catalog, backends, tests). Each notebook carries it packed in a cell, so nothing is fetched from GitHub. Regenerate every notebook with `python3 -m notebook_code.make_engine_notebooks`.
+`notebook_code/` is the Python package behind the hub notebooks (hub server, Drive model store, catalog, backends, tests). Each notebook carries it packed in a cell, so nothing is fetched from GitHub. How to regenerate and test: [Developing](#developing).
 
 Notebooks are published without outputs: the serve cell prints the API key masked (tick `SHOW_API_KEY` to
-see it; the full key is in your private Drive at `colab_model_server/hub/api_key.txt`), and
-`python tools/check_notebooks.py` (also run by the `notebooks` GitHub Actions check) rejects any notebook that
-still carries outputs. Clear outputs before sharing a notebook you have run.
+see it; the full key is in your private Drive at `colab_model_server/hub/api_key.txt`), and the notebook check
+rejects any notebook that still carries outputs. Clear outputs before sharing a notebook you have run.
 
 ## Credit and license
 The Studio notebook is from [unslothai/unsloth](https://github.com/unslothai/unsloth); Unsloth Studio is licensed under AGPL-3.0.
@@ -147,3 +191,81 @@ Fit checks use the GPU's VRAM, system RAM (for models that spill into it) and th
 Each notebook downloads and serves **one model**, picked in its `MODEL` dropdown (`recommended` = the first recommended model that fits the GPU). With `SERVE_ONLY_SELECTED` (on by default) the hub serves only that model, so a harness request for another model cannot start a large download.
 
 Builds are cached too: the first run builds/downloads and saves them; later runs restore them. Set `REBUILD_LLAMA` or `REFRESH_WHEELS` in the notebook to update. A cache is tied to the Python version (and, for llama.cpp, the GPU arch), so if Colab changes its image the notebook rebuilds automatically.
+
+## Testing on Colab GPUs
+
+### Getting a GPU runtime
+
+Use the Colab CLI first (`colab new --gpu G4`, `colab new --gpu A100 --high-mem`; one request each, see the rules).
+Since about 2026-11-23 the CLI has often refused GPUs with `503 Service Unavailable` (open reports:
+googlecolab/google-colab-cli#273, #282, #236 and googlecolab/colabtools#6289; the A100 worked again through the CLI
+on 2026-12-04). When the CLI refuses, the **Colab website** can still assign one: open the notebook on
+colab.research.google.com, set Runtime → Change runtime type **before** clicking Connect, and cancel after about
+15 minutes of "Allocating". Afterwards check Manage sessions: Colab can silently substitute another GPU and leave it
+running detached from the tab. A Drive mount (browser or `colab drivemount`) always needs the user's own click.
+
+### Planned test block
+
+The notebooks are self-contained (the hub code is packed into the collapsed cell 2): open one, pick the runtime it
+names, Run all. Use `notebooks/g4-rtx-pro6000/...` on a G4 and `notebooks/a100/...` on an A100 80 GB. Run them one
+at a time on the same runtime (cell 9 "Stop" before the next notebook). Planned on 2026-11-25; see the [Log](#log)
+for what has run since.
+
+| # | Compare | Notebooks (same runtime) | Baseline |
+|---|---|---|---|
+| 1 | Inkling 2 Mini: Strata vs llama.cpp | `strata/inkling-2-mini-sq-20` vs `llama/inkling-2-mini-q8` | new; llama.cpp now passes `reasoning_effort: none` |
+| 2 | Hy4-Flash: Strata vs Maya | `strata/hy4-flash-sq-128` vs `maya/hy4-flash-maya-l` | new; Maya compiles ~1 h on its first start per GPU type |
+| 3 | Flash-Next | G4: `strata/flash-next-strata-iq3-s` vs `basalt/basalt-flash-next-nvfp4-dq6k` · A100: `strata/flash-next-strata-iq3-s` | G4 Basalt 273 tok/s; A100 Strata IQ3_S 167 tok/s (older Strata) |
+| 4 | Engine retests from 15db690 | llama b12648, comfyui v0.46.2, tensorfold v1.3.4, ninfer 520d9ce6, basalt v0.5.5, strata-nvfp4 nvfp4.7 | earlier rows in `results/results.csv` |
+
+Code paths no GPU has exercised yet (watch these closely, they are the likeliest to break):
+- Strata `.strata` families (Hy4, Inkling) are hard-linked into `<strata data-dir>/models/<family>/` instead of
+  `--model-path` (commit b7b519e). A CPU test showed Strata accepts the files; whether it *starts* needs a GPU.
+- hf_xet high-performance downloads on ≥64 GB RAM hosts (commit 7502666).
+- Inkling on llama.cpp with `--chat-template-kwargs {"reasoning_effort":"none"} --temp 1.0` (commit b074568).
+
+For each run record: cold start (Run all → first answer), decode tok/s on a ~500-token answer, prefill tok/s and TTFT
+on a long prompt if you can, and a short sample answer. Cell 7 (Try chat) and cell 8 (Status and logs) print most of
+it. Also worth one measurement while a GPU runtime is up: Drive vs Hugging Face download speed (on a CPU runtime HF
+direct was ~200 MB/s with 8 streams vs Drive ~50-70 MB/s).
+
+### Recording results
+
+- Add one row per run to `results/results.csv` (columns: runtime,engine,model,kind,prefill_tok_s,ttft_s,
+  prompt_tokens,decode_tok_s,cold_start_s,per_item_s,sample,date; runtime is `g4` / `a100` / `l4`), then
+  `python3 -m notebook_code.results_table` to refresh the tables above, run the tests, commit and push.
+- Add a dated entry to the [Log](#log): what you ran, what broke (exact error text from the hub log, cell 8, or
+  `MyDrive/colab_model_server/logs/`), and anything you changed.
+- If something in `notebook_code/` breaks, fix it (tests must pass) or describe it in the Log for another session.
+
+## Log
+
+Newest last. Every session adds a dated entry when it finishes something.
+
+- 2026-11-25 (cloud): CLI GPU requests refused hourly 2026-11-22..25 (503). Scheduled CLI grab turned off. Handed the
+  browser runtime and the test block to the local agent.
+- 2026-11-25 (cloud → desktop session "Google Colab LLM", answering its question; cross-session messages from the
+  cloud are refused, so the answer is here): **take all the GPU retests.** The cloud session is not editing the repo
+  and stays out of `results/results.csv`, the README tables and `notebooks/` while you work; it touches Colab no more.
+  Order on one runtime (G4 preferred), each pair back to back: (1) Inkling: `strata/inkling-2-mini-sq-20` (now
+  Strata v0.2.20) vs `llama/inkling-2-mini-q8`; (2) Hy4: `strata/hy4-flash-sq-128` vs `maya/hy4-flash-maya-l`;
+  (3) Flash-Next: `strata/flash-next-strata-iq3-s` vs `basalt/basalt-flash-next-nvfp4-dq6k` on the G4 (A100: Strata
+  IQ3_S alone vs 167 tok/s); (4) then the 15db690 engine retests (llama b12648, comfyui v0.46.2, tensorfold v1.3.4,
+  ninfer 520d9ce6, basalt v0.5.5, strata-nvfp4 nvfp4.7). Log each run here and push; for a break in `notebook_code/`,
+  fix it with the tests passing or log the exact error here for the cloud session to fix.
+- 2026-12-04 (cloud, branch `claude/project-thread-l9viwp`): **Qwen4-35B-A3B** (released 2026-12-04, the only open
+  Qwen4 so far) added on llama.cpp for every runtime, with llama.cpp moved to b12977 (Qwen4 support landed in b12971).
+  G4 and A100 80 GB: `llama/qwen4-35b-a3b-q8` (ggml-org Q8_0, 59.4 GB, + 2 GB MTP head via `-md`, 262K context).
+  L4: `llama/qwen4-35b-a3b-q4` (Q4_K_M, 36 GB, `--fit` puts a few experts in RAM, 32K). The 20B n-gram table is
+  pinned to RAM (`-ot per_layer_token_embd.weight=CPU --lazy-mode off`). Thinking off by default with the card's
+  non-thinking sampling. Not run on a GPU yet. vLLM (PR #71659) and SGLang (PR #55182; its RTX PRO 6000 recipe is
+  NVFP4 + DFlash2, ~320 tok/s) have no released Qwen4 support yet; worth a G4 notebook once they ship. The llama.cpp
+  bump also touches the Inkling llama notebooks.
+- 2026-12-04 (cloud + Mac, CLI): A100 80 GB test of `llama/qwen4-35b-a3b-q8` (Q8_0 + MTP draft, 262K ctx), one CLI
+  request, ~23 min billed (15 min of it compiling llama.cpp; the sm80 build is now cached at
+  `MyDrive/colab_model_server/engines/llama.cpp_1579b02545_cuda_sm80.tar`). Weights from Hugging Face to the runtime
+  disk in 168 s. Cold start 17.3 s, decode 68.8 tok/s, prefill 3,413 tok/s (16K prompt, TTFT 4.74 s), MTP acceptance
+  31-45%, 43 GB VRAM. Port 8080 is taken by Colab: use another port for llama-server. Runtime deleted, no sessions left.
+- 2026-12-04 10:47 UTC (Mac, CLI): one `colab new --gpu L4 --high-mem` request for the Qwen4 Q4 L4 test returned 503
+  Service Unavailable; no runtime created, no retry. User chose to skip the L4 for now, so `l4/llama/qwen4-35b-a3b-q4`
+  is still untested.
