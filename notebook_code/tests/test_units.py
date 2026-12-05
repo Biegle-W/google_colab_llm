@@ -8,6 +8,7 @@ import tempfile
 import threading
 import time
 import unittest
+from unittest import mock
 from pathlib import Path
 
 from notebook_code import backends, catalog, gpu, install, keyfile, provider, tunnel
@@ -904,6 +905,30 @@ class SharedWeights(unittest.TestCase):
         self.assertFalse(st.is_complete(root, st.marker_for(b)))     # b's own file is not there yet
         self.assertTrue(st.any_complete(root))
         self.assertEqual(st.marker_for({"id": "solo", "repo": "o/r"}), st.MARKER)
+
+    def test_copy_saved_before_the_catalog_changed_files_is_stale(self):
+        from notebook_code import store as st
+        root = Path(tempfile.mkdtemp())
+        (root / "m.gguf").write_bytes(b"1")
+        st.write_marker(root, "o/r")                                 # saved when the repo had one file
+        old = {"id": "q", "repo": "o/r", "files": ["m.gguf"], "model_file": "m.gguf"}
+        new = {"id": "q", "repo": "o/r", "files": ["m-1.gguf", "m-2.gguf"], "model_file": "m-1.gguf"}
+        self.assertTrue(st.entry_complete(root, old))
+        self.assertFalse(st.entry_complete(root, new))               # re-uploaded as shards: fetch them again
+
+    def test_failed_download_without_drive_points_to_drive(self):
+        from notebook_code import store as st
+        tmp = Path(tempfile.mkdtemp())
+        s = st.ModelStore(tmp / "drive", tmp / "local", log=lambda *_: None)
+        s.download_to_drive = lambda *a, **k: (_ for _ in ()).throw(RuntimeError("429 Too Many Requests"))
+        e = {"id": "q", "repo": "o/r", "files": ["m.gguf"], "size_gb": 1, "backend": "llama"}
+        with mock.patch.dict(os.environ, {"COLAB_LLM_NO_DRIVE": "1"}):
+            with self.assertRaisesRegex(st.StoreError, "USE_DRIVE"):
+                s.resolve(e)
+        with mock.patch.dict(os.environ, {"COLAB_LLM_NO_DRIVE": ""}):
+            with self.assertRaises(RuntimeError):
+                s.resolve(e)
+
 
     def test_saving_one_model_keeps_the_others_in_the_shared_folder(self):
         from notebook_code import store as st
