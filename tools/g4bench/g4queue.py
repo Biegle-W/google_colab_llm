@@ -16,6 +16,7 @@ PATHS = dict(llama="llama-server", strata="strata", maya="/content/project-maya"
              ninfer=install.NINFER_ROOT + "/apps/ninfer-serve", basalt=install.BASALT_ROOT,
              strata_nvfp4=install.STRATA_NVFP4_ROOT)
 PATHS["basalt"] = BASALT_ROOT
+PATHS["llama"] = LLAMA_BIN
 # Qwen4 entries for NInfer and Basalt (not in the catalog yet): written into main's catalog so the hub sees them.
 QWEN4_EXTRA = [
     {"id": "ninfer-qwen4-35b-a3b", "name": "Qwen4-35B-A3B (NInfer)", "backend": "ninfer",
@@ -81,6 +82,8 @@ def switch(engine, model):
 
 def _install(engine):
     t0 = time.time()
+    if engine == "llama":
+        return LLAMA_BIN          # built by the notebook's own install cell
     m = f"/content/built_{engine}"
     while not os.path.exists(m) and time.time() - t0 < 5400:   # the terminal's bgbuild.py builds it
         time.sleep(10)
@@ -89,7 +92,7 @@ def _install(engine):
     elif engine == "maya": r = install.ensure_maya(BUILDS, arch=G["arch"])
     elif engine == "ninfer": r = install.ensure_ninfer(BUILDS, G["arch"], ref="master")
     elif engine == "strata_nvfp4": r = install.ensure_strata_nvfp4(BUILDS, G["arch"])
-    elif engine == "basalt": r = BASALT_ROOT
+    elif engine == "basalt": r = install.ensure_basalt(BUILDS, G["arch"])
     elif engine == "basalt_main": r = "/content/basalt-main"
     elif engine == "sglang": r = install.ensure_sglang(BUILDS)
     elif engine == "hyperqwen": r = install.ensure_hyperqwen(BUILDS)
@@ -149,13 +152,14 @@ def measure(engine, model, cap_s=1800, first=False):
     subprocess.run("df -h /content | tail -1", shell=True)
     return rec
 
-QUEUE = [("basalt", "basalt-flash-next-nvfp4-dq6k", 1800, True),
-         ("llama", "qwen4-35b-a3b-q8", 1800, False),
+# The user's order: Qwen4 first, then Qwen3.8, then Flash-Next; then Inkling and Hy4.
+QUEUE = [("llama", "qwen4-35b-a3b-q8", 1800, True),        # the notebook's own model
          ("ninfer", "ninfer-qwen4-35b-a3b", 1800, False),
          ("basalt", "basalt-qwen4-35b-a3b-nvfp4", 1800, False),
          ("sglang", "qwen3.8-27b-w4a16-sglang", 1800, False),          # these three share one download
          ("hyperqwen", "hyperqwen-qwen3.8-27b-dflash2", 1800, False),
          ("hyperqwen", "hyperqwen-qwen3.8-27b-mtp", 1800, False),
+         ("basalt", "basalt-flash-next-nvfp4-dq6k", 1800, False),
          ("ninfer", "ninfer-qwen3.8-flash-next", 1800, False),
          ("strata_nvfp4", "strata-nvfp4-flash-next-gptq", 1800, False),
          ("strata", "flash-next-strata-iq3-s", 1800, False),
@@ -164,7 +168,7 @@ QUEUE = [("basalt", "basalt-flash-next-nvfp4-dq6k", 1800, True),
          ("strata", "hy4-flash-sq-128", 2400, False),
          ("maya", "hy4-flash-maya-l", 5400, False)]
 IN = cf.ThreadPoolExecutor(1); DL = cf.ThreadPoolExecutor(1)
-INSTALLS = {"basalt": IN.submit(lambda: BASALT_ROOT)}
+INSTALLS = {"llama": IN.submit(lambda: LLAMA_BIN)}
 INSTALLS["basalt_main"] = IN.submit(_install, "basalt_main")
 for eng, _m, _c, _f in QUEUE:
     if eng not in INSTALLS: INSTALLS[eng] = IN.submit(_install, eng)
@@ -178,7 +182,7 @@ for i, (eng, mid, cap, first) in enumerate(QUEUE):
     if rec.get("error") and mid.startswith("qwen4") and not os.environ.get("GGML_CUDA_DISABLE_GRAPHS"):
         # llama.cpp issue 33673: MTP drafting with n-max >= 2 can hit an illegal memory access; retry once
         os.environ["GGML_CUDA_DISABLE_GRAPHS"] = "1"
-        r2 = measure(eng, mid, cap, first); r2["note"] = "retry with GGML_CUDA_DISABLE_GRAPHS=1"
+        r2 = measure(eng, mid, cap, False); r2["note"] = "retry with GGML_CUDA_DISABLE_GRAPHS=1"
         del os.environ["GGML_CUDA_DISABLE_GRAPHS"]
 try:
     hub_proc.terminate()
