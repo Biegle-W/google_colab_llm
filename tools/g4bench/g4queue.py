@@ -16,6 +16,22 @@ PATHS = dict(llama="llama-server", strata="strata", maya="/content/project-maya"
              ninfer=install.NINFER_ROOT + "/apps/ninfer-serve", basalt=install.BASALT_ROOT,
              strata_nvfp4=install.STRATA_NVFP4_ROOT)
 PATHS["basalt"] = BASALT_ROOT
+# Qwen4 entries for NInfer and Basalt (not in the catalog yet): written into main's catalog so the hub sees them.
+QWEN4_EXTRA = [
+    {"id": "ninfer-qwen4-35b-a3b", "name": "Qwen4-35B-A3B (NInfer)", "backend": "ninfer",
+     "repo": "neroued/Qwen4-35B-A3B-NInfer", "released": "2026-12-04", "files": ["qwen4_35b_a3b.ninfer"],
+     "model_file": "qwen4_35b_a3b.ninfer", "size_gb": 34.2, "gpu_arch": ["120"], "spec": "mtp",
+     "draft_tokens": 3, "proposal_head": "optimized", "contexts": [[30, 65536], [90, 131072]],
+     "extra_args": ["--ple-placement", "host", "--prefill-chunk", "4096"], "notes": "G4 bench only"},
+    {"id": "basalt-qwen4-35b-a3b-nvfp4", "name": "Qwen4-35B-A3B NVFP4 (Basalt main)", "backend": "basalt",
+     "repo": "jesdga/Qwen4-35B-A3B-Basalt", "released": "2026-12-04", "files": ["Qwen4-35B-A3B-NVFP4.basalt"],
+     "model_file": "Qwen4-35B-A3B-NVFP4.basalt", "size_gb": 45.4, "gpu_arch": ["120"], "kv": "int8",
+     "contexts": [[90, 131072]], "notes": "G4 bench only"},
+]
+_cp = "/content/repo_main/notebook_code/catalog.json"
+_cat = json.load(open(_cp))
+if not any(e["id"] == "ninfer-qwen4-35b-a3b" for e in _cat):
+    json.dump(_cat + QWEN4_EXTRA, open(_cp, "w"), indent=1)
 exec(open('/content/g4bench/bench.py').read().split("BENCH = _bench")[0])   # defines _bench only
 
 def _health(t=5):
@@ -34,7 +50,10 @@ def switch(engine, model):
     ENGINE, MODEL = engine, model
     ents = catalog.for_engines(catalog.load(), [engine]); e = catalog.by_id(ents)[model]
     t0 = time.time()
-    PATHS[engine] = INSTALLS[engine].result()
+    if model.startswith("basalt-qwen4"):
+        PATHS["basalt"] = INSTALLS["basalt_main"].result()
+    else:
+        PATHS[engine] = INSTALLS[engine].result()
     inst = round(time.time() - t0); t1 = time.time()
     fut = DOWNLOADS.get(model)
     if fut is None:
@@ -65,9 +84,10 @@ def _install(engine):
     if engine == "llama": r = install.ensure_llama(BUILDS, G["arch"])
     elif engine == "strata": r = install.ensure_strata(BUILDS)
     elif engine == "maya": r = install.ensure_maya(BUILDS, arch=G["arch"])
-    elif engine == "ninfer": r = install.ensure_ninfer(BUILDS, G["arch"])
+    elif engine == "ninfer": r = install.ensure_ninfer(BUILDS, G["arch"], ref="master")
     elif engine == "strata_nvfp4": r = install.ensure_strata_nvfp4(BUILDS, G["arch"])
     elif engine == "basalt": r = BASALT_ROOT
+    elif engine == "basalt_main": r = "/content/basalt-main"
     print(f"[bg] installed {engine} in {time.time() - t0:.0f} s -> {r}"); return r
 
 def _entry(model):
@@ -123,6 +143,8 @@ def measure(engine, model, cap_s=1800, first=False):
 
 QUEUE = [("basalt", "basalt-flash-next-nvfp4-dq6k", 1800, True),
          ("llama", "qwen4-35b-a3b-q8", 1800, False),
+         ("ninfer", "ninfer-qwen4-35b-a3b", 1800, False),
+         ("basalt", "basalt-qwen4-35b-a3b-nvfp4", 1800, False),
          ("ninfer", "ninfer-qwen3.8-flash-next", 1800, False),
          ("strata_nvfp4", "strata-nvfp4-flash-next-gptq", 1800, False),
          ("strata", "flash-next-strata-iq3-s", 1800, False),
@@ -132,6 +154,7 @@ QUEUE = [("basalt", "basalt-flash-next-nvfp4-dq6k", 1800, True),
          ("maya", "hy4-flash-maya-l", 5400, False)]
 IN = cf.ThreadPoolExecutor(1); DL = cf.ThreadPoolExecutor(1)
 INSTALLS = {"basalt": IN.submit(lambda: BASALT_ROOT)}
+INSTALLS["basalt_main"] = IN.submit(_install, "basalt_main")
 for eng, _m, _c, _f in QUEUE:
     if eng not in INSTALLS: INSTALLS[eng] = IN.submit(_install, eng)
 DOWNLOADS = {}
