@@ -36,6 +36,7 @@ if not any(e["id"] == "ninfer-qwen4-35b-a3b" for e in _cat):
         if e["id"] in ("qwen3.8-27b-w4a16-sglang", "hyperqwen-qwen3.8-27b-mtp", "hyperqwen-qwen3.8-27b-dflash2"):
             e["weights_dir"] = "qwen3.8-27b-w4a16"
     json.dump(_cat + QWEN4_EXTRA, open(_cp, "w"), indent=1)
+exec(open("/content/g4bench/fixcat.py").read())   # Qwen4 GGUF shard names
 exec(open('/content/g4bench/bench.py').read().split("BENCH = _bench")[0])   # defines _bench only
 
 def _health(t=5):
