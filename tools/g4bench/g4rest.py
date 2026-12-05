@@ -136,6 +136,8 @@ for i, (eng, m) in enumerate(Q):
     subprocess.run("nvidia-smi --query-compute-apps=pid --format=csv,noheader | xargs -r kill -9", shell=True)
     if not any(weights_dir(BY[mm]) == wd for _e, mm in Q[i + 1:]):
         shutil.rmtree(f"{LOCAL}/{wd}", ignore_errors=True)
+    if eng == "strata":
+        shutil.rmtree("/content/strata_data/models", ignore_errors=True)   # Strata moves weights into its own store
     if eng == "maya":
         shutil.rmtree("/content/maya_models", ignore_errors=True)   # Maya's imported copy of the weights
     print("free GB", round(free()), flush=True)
