@@ -114,8 +114,10 @@ def measure(engine, model, cap_s=1800, first=False):
         try: rec["hub_log_tail"] = open(HUB_LOG, errors="ignore").read()[-1500:]
         except Exception: pass
     print(json.dumps(rec, indent=1)); open(OUT, "a").write(json.dumps(rec) + "\n")
+    retry_next = rec.get("error") and model.startswith("qwen4") and not os.environ.get("GGML_CUDA_DISABLE_GRAPHS")
     for d in (f"{DRIVE_DIR}/models/{model}", f"/content/models/{model}"):
-        subprocess.run(["rm", "-rf", d])
+        if not retry_next:
+            subprocess.run(["rm", "-rf", d])
     subprocess.run("df -h /content | tail -1", shell=True)
     return rec
 
@@ -137,7 +139,12 @@ for i, (eng, mid, cap, first) in enumerate(QUEUE):
     nxt = QUEUE[i + 1][1] if i + 1 < len(QUEUE) else None
     if nxt and nxt not in DOWNLOADS and _entry(mid)["size_gb"] + _entry(nxt)["size_gb"] < 215:
         DOWNLOADS[nxt] = DL.submit(_download, nxt)     # next model downloads while this one is measured
-    measure(eng, mid, cap, first)
+    rec = measure(eng, mid, cap, first)
+    if rec.get("error") and mid.startswith("qwen4") and not os.environ.get("GGML_CUDA_DISABLE_GRAPHS"):
+        # llama.cpp issue 33673: MTP drafting with n-max >= 2 can hit an illegal memory access; retry once
+        os.environ["GGML_CUDA_DISABLE_GRAPHS"] = "1"
+        r2 = measure(eng, mid, cap, first); r2["note"] = "retry with GGML_CUDA_DISABLE_GRAPHS=1"
+        del os.environ["GGML_CUDA_DISABLE_GRAPHS"]
 try:
     hub_proc.terminate()
 except Exception:
