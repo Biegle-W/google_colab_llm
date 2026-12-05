@@ -10,6 +10,12 @@ if not os.path.isdir("/content/repo_main"):
                    shell=True, check=True)
 sys.path.insert(0, "/content/repo_main")
 from notebook_code import catalog, keyfile, install  # noqa: E402
+# Weights are always staged on local disk first, so Maya's import may move them instead of copying
+# (--copy needs the model's size free a second time: a 153 GB Hy4 import filled the G4's disk).
+_bp = "/content/repo_main/notebook_code/backends.py"
+_bs = open(_bp).read()
+if '"--copy", "--yes"' in _bs:
+    open(_bp, "w").write(_bs.replace('"--copy", "--yes"', '"--yes"'))
 from notebook_code.store import ModelStore, weights_dir  # noqa: E402
 
 P = {"http": None, "https": None}; PORT = 8000; OUT = "/content/g4_results.jsonl"
@@ -33,7 +39,7 @@ if len(sys.argv) > 1:
 BUILT = {}
 def _builds():
     fns = {"basalt": lambda: install.ensure_basalt(B, "120"), "maya": lambda: install.ensure_maya(B, arch="120"),
-           "strata": lambda: install.ensure_strata(B), "ninfer": lambda: install.ensure_ninfer(B, "120"),
+           "strata": lambda: install.ensure_strata(B), "ninfer": lambda: install.ensure_ninfer(B, "120", ref="master"),
            "strata_nvfp4": lambda: install.ensure_strata_nvfp4(B, "120")}
     for eng in dict.fromkeys(e for e, _m in Q):
         t0 = time.time()
@@ -130,5 +136,7 @@ for i, (eng, m) in enumerate(Q):
     subprocess.run("nvidia-smi --query-compute-apps=pid --format=csv,noheader | xargs -r kill -9", shell=True)
     if not any(weights_dir(BY[mm]) == wd for _e, mm in Q[i + 1:]):
         shutil.rmtree(f"{LOCAL}/{wd}", ignore_errors=True)
+    if eng == "maya":
+        shutil.rmtree("/content/maya_models", ignore_errors=True)   # Maya's imported copy of the weights
     print("free GB", round(free()), flush=True)
 print("G4REST DONE", flush=True)
