@@ -1,0 +1,10 @@
+runtime,engine,model,kind,prefill_tok_s,ttft_s,prompt_tokens,decode_tok_s,cold_start_s,per_item_s,sample,date,notes
+g4,llama.cpp,qwen4-35b-a3b-q8,chat,7360,0.43,,134,6,,,2026-12-05,decode 132-136 over runs
+g4,NInfer,ninfer-qwen4-35b-a3b,chat,34500,0.09,,360,38,,,2026-12-05,decode 353-366; NInfer master
+g4,Basalt,basalt-qwen4-35b-a3b-nvfp4,chat,,,,313,34,,,2026-12-05,decode 289-337
+g4,SGLang,qwen3.8-27b-w4a16-sglang,chat,,,,78,226,,,2026-12-05,
+g4,Strata,inkling-2-mini-sq-20,chat,12800,0.28,,164,132,,,2026-12-05,prefill 12.3K-13.3K; decode 162-165
+g4,llama.cpp,inkling-2-mini-q8,chat,4450,0.78,,112,65,,,2026-12-05,prefill 4.3K-4.6K
+g4,HyperQwen,hyperqwen-qwen3.8-27b-dflash2,chat,4800,0.68,,147,87,,,2026-12-05,decode 144-150; prefill 4.1K-5.5K; ttft 0.57-0.79; context capped at 126976 (131072 short on KV cache)
+g4,HyperQwen,hyperqwen-qwen3.8-27b-mtp,chat,25000,0.13,,150,92,,,2026-12-05,decode 147-152; prefill 22.8K-27.2K; ttft 0.12-0.14
+g4,Strata,flash-next-strata-iq3-s,chat,187,22,,110,212,,,2026-12-05,decode 97-123; prefill only 101-273; ttft 12-33 s; weights staged from Drive to local disk

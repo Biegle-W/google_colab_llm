@@ -1,5 +1,6 @@
 # G4 queue: after the notebook's Basalt hub is up. Measures Basalt, then switches engine+model in turn.
 import os, sys, json, time, threading, subprocess, glob, requests, concurrent.futures as cf
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__))); import keepalive  # noqa: E402,F401  keeps idle_guard from releasing the VM
 # Use main's hub code (Qwen4 catalog, llama.cpp b12977) for every switch after the notebook's own Basalt run.
 import subprocess as _sp, sys as _sys
 if not os.path.isdir("/content/repo_main"):
