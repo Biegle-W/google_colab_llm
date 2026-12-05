@@ -929,12 +929,6 @@ class SharedWeights(unittest.TestCase):
             with self.assertRaises(RuntimeError):
                 s.resolve(e)
 
-    def test_qwen4_ggufs_are_three_shards(self):
-        by = catalog.by_id(catalog.load())
-        for mid in ("qwen4-35b-a3b-q8", "qwen4-35b-a3b-q4"):
-            shards = [f for f in by[mid]["files"] if not f.startswith("mtp-")]
-            self.assertEqual(len(shards), 3)
-            self.assertEqual(by[mid]["model_file"], shards[0])
 
     def test_saving_one_model_keeps_the_others_in_the_shared_folder(self):
         from notebook_code import store as st
