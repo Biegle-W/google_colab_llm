@@ -144,6 +144,18 @@ def write_marker(root, repo, marker=MARKER, only=None):
     (Path(root) / marker).write_text(json.dumps({"repo": repo, "files": files}))
 
 
+def entry_complete(root, entry):
+    """`root` holds a complete copy of this catalog entry: its marker is good and lists the files the engine
+    opens. A copy made before the catalog changed its files (a repo re-uploaded as shards) is stale."""
+    if not is_complete(root, marker_for(entry)):
+        return False
+    try:
+        listed = json.loads((Path(root) / marker_for(entry)).read_text())["files"]
+    except (OSError, ValueError, KeyError):
+        return False
+    return all(entry[k] in listed for k in ("model_file", "draft_file") if entry.get(k))
+
+
 def any_complete(root):
     """A model folder holding at least one complete model (shared folders carry one marker per model)."""
     return any(is_complete(root, m.name) for m in Path(root).glob(".complete*.json"))
@@ -207,7 +219,7 @@ class ModelStore:
         return base
 
     def state(self, entry):
-        return {"on_drive": is_complete(self.drive_path(entry), marker_for(entry)), "local": is_complete(self.local_path(entry), marker_for(entry)),
+        return {"on_drive": entry_complete(self.drive_path(entry), entry), "local": entry_complete(self.local_path(entry), entry),
                 **self.progress.get(entry["id"], {})}
 
     # ---- progress --------------------------------------------------------------------------
@@ -259,17 +271,17 @@ class ModelStore:
             local, drive = self.local_path(entry), self.drive_path(entry)
             # Strata/Maya DeepSeek packs often download through the engine itself (signed feeds /
             # setup.sh), not a plain HF snapshot. Skip HF when flagged; the engine uses data-dir.
-            if entry.get("engine_download") and not is_complete(drive, marker_for(entry)) and not is_complete(local, marker_for(entry)):
+            if entry.get("engine_download") and not entry_complete(drive, entry) and not entry_complete(local, entry):
                 local.mkdir(parents=True, exist_ok=True)
                 self._set(entry, "engine_managed")
                 self.touch(entry)
                 self.log(f"[store] {entry['id']}: files come from {entry['backend']} on first start "
                          f"(engine_download); Drive path {drive}")
                 return self.model_path(entry)
-            if is_complete(local, marker_for(entry)):
+            if entry_complete(local, entry):
                 self.touch(entry)
                 return self.model_path(entry)
-            if entry.get("backend") == "maya" and is_complete(drive, marker_for(entry)):
+            if entry.get("backend") == "maya" and entry_complete(drive, entry):
                 # Maya's own --import-model --copy makes the one local copy; a hub copy first would
                 # need the disk twice over (DeepSeek Maya-XS: 2 x 282 GB on a 340 GB A100 disk).
                 self._set(entry, "ready", entry["size_gb"] * 1e9)
@@ -284,7 +296,7 @@ class ModelStore:
                     (local / marker_for(entry)).unlink()
             # Otherwise keep partial downloads: Hugging Face resumes them.
             self.evict_for(entry, protect)
-            if is_complete(drive, marker_for(entry)):
+            if entry_complete(drive, entry):
                 self._copy_tree(entry, drive, local, "copying from Drive")
             else:
                 self._download(entry, local)
@@ -338,7 +350,7 @@ class ModelStore:
     def save_to_drive(self, entry):
         """Copy a complete local model to Drive (no-op when Drive already has it)."""
         local, drive = self.local_path(entry), self.drive_path(entry)
-        if is_complete(drive, marker_for(entry)) or not is_complete(local, marker_for(entry)):
+        if entry_complete(drive, entry) or not entry_complete(local, entry):
             return
         if drive.exists() and weights_dir(entry) == entry["id"]:
             shutil.rmtree(drive)                           # never a shared folder: other models live there too
@@ -369,7 +381,7 @@ class ModelStore:
         For preparing models on a small CPU runtime. Files already on Drive with the right size are skipped,
         so an interrupted run (or Drive's daily upload limit) resumes where it stopped."""
         drive = self.drive_path(entry)
-        if is_complete(drive, marker_for(entry)):
+        if entry_complete(drive, entry):
             self.log(f"[store] {entry['id']}: already on Drive")
             return drive
         if entry.get("engine_download"):
@@ -492,11 +504,19 @@ class ModelStore:
         if entry.get("engine_download"):
             return self.ensure_local(entry, protect=protect)     # the engine fetches these itself
         drive = self.drive_path(entry)
-        if not is_complete(drive, marker_for(entry)):
-            if is_complete(self.local_path(entry), marker_for(entry)):              # downloaded locally by an older version
+        if not entry_complete(drive, entry):
+            if entry_complete(self.local_path(entry), entry):              # downloaded locally by an older version
                 self.save_to_drive(entry)
             else:
-                self.download_to_drive(entry, staging=self.local_root / ".staging" / weights_dir(entry))
+                try:
+                    self.download_to_drive(entry, staging=self.local_root / ".staging" / weights_dir(entry))
+                except Exception as e:
+                    if os.environ.get("COLAB_LLM_NO_DRIVE") != "1":
+                        raise
+                    # Hugging Face and Drive are each other's fallback: without Drive, say how to switch.
+                    raise StoreError(f"{entry['id']}: the Hugging Face download failed ({e}). The model may already "
+                                     "be saved on Drive (notebooks/cpu/prepare_cpu.ipynb puts it there): tick "
+                                     "USE_DRIVE in cell 1 and run all again; Drive asks for your consent once.") from e
         if os.environ.get("COLAB_LLM_NO_DRIVE") == "1":
             # No Drive (the notebook fell back to a local folder): the files are already on this runtime's
             # disk, so the engine reads them in place; no cache warm-up and no second local copy.
@@ -552,7 +572,7 @@ class ModelStore:
         lock = self._lock(entry)
         try:
             local = self.local_path(entry)
-            if is_complete(local, marker_for(entry)):
+            if entry_complete(local, entry):
                 self.touch(entry)
                 return self.model_path(entry)
             marker = json.loads((drive / marker_for(entry)).read_text())
@@ -603,6 +623,6 @@ class ModelStore:
 
     def prefetch(self, entry, protect=()):
         """Make sure the model is saved on Drive (downloading it if needed) without keeping the hub waiting on it."""
-        if is_complete(self.drive_path(entry), marker_for(entry)) or entry.get("engine_download"):
+        if entry_complete(self.drive_path(entry), entry) or entry.get("engine_download"):
             return
         self.download_to_drive(entry, staging=self.local_root / ".staging" / weights_dir(entry))

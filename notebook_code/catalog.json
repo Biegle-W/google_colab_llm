@@ -223,10 +223,12 @@
     "repo": "ggml-org/Qwen4-35B-A3B-GGUF",
     "released": "2026-12-04",
     "files": [
-      "Qwen4-35B-A3B-Q8_0.gguf",
+      "Qwen4-35B-A3B-Q8_0-00001-of-00003.gguf",
+      "Qwen4-35B-A3B-Q8_0-00002-of-00003.gguf",
+      "Qwen4-35B-A3B-Q8_0-00003-of-00003.gguf",
       "mtp-Qwen4-35B-A3B-Q8_0.gguf"
     ],
-    "model_file": "Qwen4-35B-A3B-Q8_0.gguf",
+    "model_file": "Qwen4-35B-A3B-Q8_0-00001-of-00003.gguf",
     "draft_file": "mtp-Qwen4-35B-A3B-Q8_0.gguf",
     "draft_tokens": 3,
     "size_gb": 61.4,
@@ -270,9 +272,11 @@
     "repo": "ggml-org/Qwen4-35B-A3B-GGUF",
     "released": "2026-12-04",
     "files": [
-      "Qwen4-35B-A3B-Q4_K_M.gguf"
+      "Qwen4-35B-A3B-Q4_K_M-00001-of-00003.gguf",
+      "Qwen4-35B-A3B-Q4_K_M-00002-of-00003.gguf",
+      "Qwen4-35B-A3B-Q4_K_M-00003-of-00003.gguf"
     ],
-    "model_file": "Qwen4-35B-A3B-Q4_K_M.gguf",
+    "model_file": "Qwen4-35B-A3B-Q4_K_M-00001-of-00003.gguf",
     "size_gb": 36.0,
     "offload": true,
     "extra_args": [
