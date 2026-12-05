@@ -269,3 +269,11 @@ Newest last. Every session adds a dated entry when it finishes something.
 - 2026-12-04 10:47 UTC (Mac, CLI): one `colab new --gpu L4 --high-mem` request for the Qwen4 Q4 L4 test returned 503
   Service Unavailable; no runtime created, no retry. User chose to skip the L4 for now, so `l4/llama/qwen4-35b-a3b-q4`
   is still untested.
+- 2026-12-05 (cloud + Mac CLI, branch `claude/project-thread-i6s9v7`): Drive audit of every notebook's weights.
+  30 of 31 were complete on Drive; `qwen4-35b-a3b-q4` was missing, and both Qwen4 catalog entries named single GGUFs
+  that Hugging Face now ships as 3 shards (same fix as PR 5). The store now treats a Drive copy whose marker lacks the
+  entry's model/draft file as stale and re-fetches it, and a failed HF download without Drive tells you to tick
+  USE_DRIVE. One CPU runtime (CLI `colab new -s wdl`, 16:31-17:38 UTC) saved to Drive: Qwen4 Q8 shards + MTP,
+  Qwen4 Q4 shards, `ninfer-qwen4-35b-a3b` (neroued/Qwen4-35B-A3B-NInfer, 34.2 GB) and `basalt-qwen4-35b-a3b-nvfp4`
+  (jesdga/Qwen4-35B-A3B-Basalt, 46.2 GB); the last two have no notebook yet (G4 bench entries only). The old
+  single-file `models/qwen4-35b-a3b-q8/Qwen4-35B-A3B-Q8_0.gguf` (59 GB) is now unused and was left in place.
