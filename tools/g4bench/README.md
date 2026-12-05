@@ -11,3 +11,8 @@ then, once the notebook's own hub is up, `exec(open('/content/g4bench/g4queue.py
 - `bgbuild.py`: builds every engine of the queue in the background (writes `/content/built_<engine>` markers).
 - `g4queue.py`: measures the notebook's model, then switches the hub to each queued engine + model, measures cold
   start, prefill and decode (`bench.py`), deletes the model and moves on. Results go to `/content/g4_results.jsonl`.
+
+A100 80 GB: start from `notebooks/a100/diffusers/flux-schnell.ipynb` with only the clone line in cell 1 (no
+`bgbuild.py`: `a100queue.py` installs ComfyUI, Maya and Strata itself in the background), then
+`exec(open('/content/g4bench/a100queue.py').read())`. Image and video models are timed cold plus warm runs;
+results go to `/content/a100_results.jsonl`.
