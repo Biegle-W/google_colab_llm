@@ -166,6 +166,7 @@ QUEUE = [("llama", "qwen4-35b-a3b-q8", 1800, True),        # the notebook's own 
          ("strata", "inkling-2-mini-sq-20", 1800, False),
          ("llama", "inkling-2-mini-q8", 1800, False),
          ("strata", "hy4-flash-sq-128", 2400, False),
+         ("strata", "deepseek-strata-ist-1.75", 2400, False),    # 231 GB: needs the disk nearly empty
          ("maya", "hy4-flash-maya-l", 5400, False)]
 IN = cf.ThreadPoolExecutor(1); DL = cf.ThreadPoolExecutor(1)
 INSTALLS = {"llama": IN.submit(lambda: LLAMA_BIN)}
