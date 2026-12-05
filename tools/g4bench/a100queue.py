@@ -3,7 +3,7 @@
 # background thread while earlier models run; the next model downloads while the current one is measured.
 # Models that share a weights_dir are measured back to back off one download (the user's shared-weights rule).
 import os, sys, json, time, glob, shutil, subprocess, requests, concurrent.futures as cf
-sys.path.insert(0, os.path.dirname(os.path.abspath(__file__))); import keepalive  # noqa: E402,F401  keeps idle_guard from releasing the VM
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__))); import keepalive, saver  # noqa: E402,F401  keeps idle_guard from releasing the VM
 from notebook_code import install, catalog
 from notebook_code.store import ModelStore
 P = {"http": None, "https": None}
@@ -124,7 +124,7 @@ def measure(engine, model, kind, first):
         rec["error"] = repr(ex)[:600]
         try: rec["hub_log_tail"] = open(HUB_LOG, errors="ignore").read()[-1500:]
         except Exception: pass
-    print(json.dumps(rec, indent=1), flush=True); open(OUT, "a").write(json.dumps(rec) + "\n")
+    print(json.dumps(rec, indent=1), flush=True); saver.save(rec, OUT)
     later = [m for _e, m, _k, _f in QUEUE[[q[1] for q in QUEUE].index(model) + 1:]]
     if not any(_wd(m) == _wd(model) for m in later):
         for d in (f"{DRIVE_DIR}/models/{_wd(model)}", f"{WS.local_models}/{_wd(model)}"):

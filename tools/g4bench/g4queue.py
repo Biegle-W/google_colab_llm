@@ -1,6 +1,6 @@
 # G4 queue: after the notebook's Basalt hub is up. Measures Basalt, then switches engine+model in turn.
 import os, sys, json, time, threading, subprocess, glob, requests, concurrent.futures as cf
-sys.path.insert(0, os.path.dirname(os.path.abspath(__file__))); import keepalive  # noqa: E402,F401  keeps idle_guard from releasing the VM
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__))); import keepalive, saver  # noqa: E402,F401  keeps idle_guard from releasing the VM
 # Use main's hub code (Qwen4 catalog, llama.cpp b12977) for every switch after the notebook's own Basalt run.
 import subprocess as _sp, sys as _sys
 if not os.path.isdir("/content/repo_main"):
@@ -143,7 +143,7 @@ def measure(engine, model, cap_s=1800, first=False):
         rec["error"] = repr(ex)[:600]
         try: rec["hub_log_tail"] = open(HUB_LOG, errors="ignore").read()[-1500:]
         except Exception: pass
-    print(json.dumps(rec, indent=1)); open(OUT, "a").write(json.dumps(rec) + "\n")
+    print(json.dumps(rec, indent=1), flush=True); saver.save(rec, OUT)
     retry_next = rec.get("error") and model.startswith("qwen4") and not os.environ.get("GGML_CUDA_DISABLE_GRAPHS")
     wd = _entry(model).get("weights_dir") or model
     later = [m for _e, m, _c, _f in QUEUE[[q[1] for q in QUEUE].index(model) + 1:]]

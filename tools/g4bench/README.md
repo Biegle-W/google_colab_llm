@@ -18,3 +18,13 @@ A100 80 GB: start from `notebooks/a100/diffusers/flux-schnell.ipynb` with only t
 `bgbuild.py`: `a100queue.py` installs ComfyUI, Maya and Strata itself in the background), then
 `exec(open('/content/g4bench/a100queue.py').read())`. Image and video models are timed cold plus warm runs;
 results go to `/content/a100_results.jsonl`.
+
+## Results are saved as they are measured
+
+- `saver.py` writes each record to the runtime's jsonl and to Drive
+  (`MyDrive/colab_model_server/bench_results/`) with an fsync, the moment it is measured. Mount Drive
+  at the start of every GPU session, even when weights come from Hugging Face.
+- After each new record, copy it into `results/runs/<date>-<runtime>.csv` and commit and push it.
+  Don't wait for the queue to finish.
+- `keepalive.py` touches the hub heartbeat so `notebook_code.idle_guard` doesn't release the VM while
+  weights stage or download between hubs. Keep a notebook cell running too.
