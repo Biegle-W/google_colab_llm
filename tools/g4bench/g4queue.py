@@ -31,6 +31,9 @@ QWEN4_EXTRA = [
 _cp = "/content/repo_main/notebook_code/catalog.json"
 _cat = json.load(open(_cp))
 if not any(e["id"] == "ninfer-qwen4-35b-a3b" for e in _cat):
+    for e in _cat:   # one W4A16 download for SGLang and both HyperQwen modes (the user's shared-weights rule)
+        if e["id"] in ("qwen3.8-27b-w4a16-sglang", "hyperqwen-qwen3.8-27b-mtp", "hyperqwen-qwen3.8-27b-dflash2"):
+            e["weights_dir"] = "qwen3.8-27b-w4a16"
     json.dump(_cat + QWEN4_EXTRA, open(_cp, "w"), indent=1)
 exec(open('/content/g4bench/bench.py').read().split("BENCH = _bench")[0])   # defines _bench only
 
@@ -88,6 +91,8 @@ def _install(engine):
     elif engine == "strata_nvfp4": r = install.ensure_strata_nvfp4(BUILDS, G["arch"])
     elif engine == "basalt": r = BASALT_ROOT
     elif engine == "basalt_main": r = "/content/basalt-main"
+    elif engine == "sglang": r = install.ensure_sglang(BUILDS)
+    elif engine == "hyperqwen": r = install.ensure_hyperqwen(BUILDS)
     print(f"[bg] installed {engine} in {time.time() - t0:.0f} s -> {r}"); return r
 
 def _entry(model):
@@ -135,8 +140,11 @@ def measure(engine, model, cap_s=1800, first=False):
         except Exception: pass
     print(json.dumps(rec, indent=1)); open(OUT, "a").write(json.dumps(rec) + "\n")
     retry_next = rec.get("error") and model.startswith("qwen4") and not os.environ.get("GGML_CUDA_DISABLE_GRAPHS")
-    for d in (f"{DRIVE_DIR}/models/{model}", f"/content/models/{model}"):
-        if not retry_next:
+    wd = _entry(model).get("weights_dir") or model
+    later = [m for _e, m, _c, _f in QUEUE[[q[1] for q in QUEUE].index(model) + 1:]]
+    shared_later = any((_entry(m).get("weights_dir") or m) == wd for m in later)
+    for d in (f"{DRIVE_DIR}/models/{wd}", f"/content/models/{wd}"):
+        if not retry_next and not shared_later:
             subprocess.run(["rm", "-rf", d])
     subprocess.run("df -h /content | tail -1", shell=True)
     return rec
@@ -145,6 +153,9 @@ QUEUE = [("basalt", "basalt-flash-next-nvfp4-dq6k", 1800, True),
          ("llama", "qwen4-35b-a3b-q8", 1800, False),
          ("ninfer", "ninfer-qwen4-35b-a3b", 1800, False),
          ("basalt", "basalt-qwen4-35b-a3b-nvfp4", 1800, False),
+         ("sglang", "qwen3.8-27b-w4a16-sglang", 1800, False),          # these three share one download
+         ("hyperqwen", "hyperqwen-qwen3.8-27b-dflash2", 1800, False),
+         ("hyperqwen", "hyperqwen-qwen3.8-27b-mtp", 1800, False),
          ("ninfer", "ninfer-qwen3.8-flash-next", 1800, False),
          ("strata_nvfp4", "strata-nvfp4-flash-next-gptq", 1800, False),
          ("strata", "flash-next-strata-iq3-s", 1800, False),
@@ -160,7 +171,8 @@ for eng, _m, _c, _f in QUEUE:
 DOWNLOADS = {}
 for i, (eng, mid, cap, first) in enumerate(QUEUE):
     nxt = QUEUE[i + 1][1] if i + 1 < len(QUEUE) else None
-    if nxt and nxt not in DOWNLOADS and _entry(mid)["size_gb"] + _entry(nxt)["size_gb"] < 215:
+    if nxt and nxt not in DOWNLOADS and _entry(mid)["size_gb"] + _entry(nxt)["size_gb"] < 215 \
+            and (_entry(nxt).get("weights_dir") or nxt) != (_entry(mid).get("weights_dir") or mid):
         DOWNLOADS[nxt] = DL.submit(_download, nxt)     # next model downloads while this one is measured
     rec = measure(eng, mid, cap, first)
     if rec.get("error") and mid.startswith("qwen4") and not os.environ.get("GGML_CUDA_DISABLE_GRAPHS"):

@@ -10,6 +10,7 @@ for eng, fn in [("llama", lambda: install.ensure_llama(B, "120")),
                 ("ninfer", lambda: install.ensure_ninfer(B, "120", ref="master")),   # Qwen4 fixes are after the pin
                 ("basalt_main", lambda: install.ensure_basalt(B, "120", ref="main", root="/content/basalt-main",
                                                               run=_qwen4_cmake)),
+                ("sglang", lambda: install.ensure_sglang(B)), ("hyperqwen", lambda: install.ensure_hyperqwen(B)),
                 ("strata_nvfp4", lambda: install.ensure_strata_nvfp4(B, "120")), ("strata", lambda: install.ensure_strata(B)),
                 ("maya", lambda: install.ensure_maya(B, arch="120"))]:
     t0 = time.time()
