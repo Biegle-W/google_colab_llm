@@ -11,3 +11,4 @@ g4,Strata,flash-next-strata-iq3-s,chat,187,22,,110,212,,,2026-12-05,decode 97-12
 g4,Strata,hy4-flash-sq-128,chat,92,38.9,2996,8.35,916,,,2026-12-05,decode 8.1-8.6; prefill 55-129; ttft 23-55 s; 182 GB > VRAM so experts stream; HF download 585 s
 g4,NInfer,ninfer-qwen3.8-flash-next,chat,13165,0.24,3144,167.6,,,,2026-12-05,NInfer master (pin 520d9ce6 failed to build for sm_120a); second pass not captured in the posted log
 g4,Strata NVFP4,strata-nvfp4-flash-next-gptq,chat,611,6.06,3243,96.9,,,,2026-12-05,decode 89.4-104.4; prefill 401-821; ttft 3.9-8.2 s; HF download 391 s
+g4,Maya,hy4-flash-maya-l,chat,66,65.7,2996,16.1,,,,2026-12-06,decode 12.7-19.5; prefill 29-102; ttft 29-102 s; MTP drafting (Maya calibration 143 vs DFly2 60 tok/s on short answers); Maya downloaded its own files from HF (153 GB) since its Maya-L list differs from the catalog's
