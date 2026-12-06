@@ -61,8 +61,11 @@ def _builds():
         print(f"[build] {eng}: {BUILT[eng][0]} in {BUILT[eng][2]} s", flush=True)
 threading.Thread(target=_builds, daemon=True).start()
 
+# G4_NODRIVE=id,id: serve these from /content/models without pointing the hub at Drive (weights already placed
+# locally, e.g. symlinked to a Drive file): a Drive marker that reads empty made the hub re-download into Drive.
+NODRIVE_IDS = set(filter(None, os.environ.get("G4_NODRIVE", "").split(",")))
 def src(m):
-    if m in ENGINE_FETCH:
+    if m in ENGINE_FETCH or m in NODRIVE_IDS:
         return NODRIVE
     return DRIVE if os.path.isdir(f"{DRIVE}/models/{weights_dir(BY[m])}") else NODRIVE
 def free():
