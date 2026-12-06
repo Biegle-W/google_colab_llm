@@ -1,0 +1,1 @@
+{"runtime": "g4", "engine": "llama", "model": "deepseek-v4.1-flash-1017-iq1s", "start_utc": "08:41:53", "source": "HF", "size_gb": 233.0, "stage_s": 699, "stage_wait_s": 699, "build_s": 175, "error": "RuntimeError('still loading after 2400 s')", "hub_log_tail": "server_run_i: exiting due to model loading error (repeated each retry)", "saved_at": "2026-12-06T09:33:34Z"}

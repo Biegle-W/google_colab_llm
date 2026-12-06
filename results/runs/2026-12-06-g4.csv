@@ -1,0 +1,2 @@
+runtime,engine,model,kind,prefill_tok_s,ttft_s,prompt_tokens,decode_tok_s,cold_start_s,per_item_s,sample,date,notes
+g4,llama.cpp,deepseek-v4.1-flash-1017-iq1s,chat,,,,,,,,2026-12-06,"FAILED: llama-server exits with model loading error on llama.cpp 1579b02545 (hub retried until 2400 s); HF download 233 GB in 699 s"
