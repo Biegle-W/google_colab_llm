@@ -1,2 +1,4 @@
 runtime,engine,model,kind,prefill_tok_s,ttft_s,prompt_tokens,decode_tok_s,cold_start_s,per_item_s,sample,date,notes
 a100,ComfyUI,minimax-h3-image-comfy,image,,,,,127.1,4.1,,2026-12-06,"1024x1024; ComfyUI v0.46.2; HF download 49.3 GB in 246 s; 46 GB VRAM"
+a100,ComfyUI,minimax-h3-comfy,video,,,,,129.4,42.2,,2026-12-06,"832x480 5 s; ComfyUI v0.46.2; HF download 388 s; 63 GB VRAM"
+a100,ComfyUI,qwen-image-2.1-turbo-bf16-comfy,image,,,,,30.2,4.0,,2026-12-06,"1024x1024; ComfyUI v0.46.2; 29 GB VRAM"
