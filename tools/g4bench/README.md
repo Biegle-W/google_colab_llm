@@ -19,6 +19,11 @@ A100 80 GB: start from `notebooks/a100/diffusers/flux-schnell.ipynb` with only t
 `exec(open('/content/g4bench/a100queue.py').read())`. Image and video models are timed cold plus warm runs;
 results go to `/content/a100_results.jsonl`.
 
+G4 image/video set: start from `notebooks/g4-rtx-pro6000/diffusers/flux-schnell.ipynb` the same way, with
+`os.environ["BENCH_RT"] = "g4"` before the exec. It runs Flux Schnell, FLUX.3 Klein, MiniMax H3 image + video,
+Qwen-Image 2.1 turbo + full and Wan 2.2 5B, then DeepSeek Strata IST-1.75. Results go to `/content/g4_results.jsonl`.
+The runner never deletes anything under `/content/drive`.
+
 ## Results are saved as they are measured
 
 - `saver.py` writes each record to the runtime's jsonl and to Drive

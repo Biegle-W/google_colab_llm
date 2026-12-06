@@ -1,4 +1,4 @@
-# A100 80 GB queue: after the notebook's own hub is up (started from the A100 flux-schnell notebook, HF only).
+# A100 80 GB queue (BENCH_RT=g4: G4 image/video queue): after the notebook's own hub is up (started from the A100 flux-schnell notebook, HF only).
 # Measures the notebook's model, then switches the hub to each queued engine + model. Engines install in a
 # background thread while earlier models run; the next model downloads while the current one is measured.
 # Models that share a weights_dir are measured back to back off one download (the user's shared-weights rule).
@@ -7,17 +7,34 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__))); import keepalive
 from notebook_code import install, catalog
 from notebook_code.store import ModelStore
 P = {"http": None, "https": None}
-OUT = "/content/a100_results.jsonl"
 exec(open('/content/g4bench/bench.py').read().split("BENCH = _bench")[0])   # defines _bench only
 
-QUEUE = [("diffusers", "flux-schnell", "image", True),               # the notebook's own model
-         ("comfyui", "minimax-h3-image-comfy", "image", False),      # these two share one download
-         ("comfyui", "minimax-h3-comfy", "video", False),
-         ("comfyui", "qwen-image-2.1-turbo-bf16-comfy", "image", False),   # these two share one download
-         ("comfyui", "qwen-image-2.1-bf16-comfy", "image", False),
-         ("comfyui", "wan22-5b-comfy", "video", False),
-         ("maya", "glm-maya-s", "chat", False),
-         ("strata", "deepseek-strata-ist-2.00", "chat", False)]       # 249 GB: skipped if the disk can't hold it
+RT = os.environ.get("BENCH_RT", "a100")   # "g4": start from the G4 flux-schnell notebook instead
+OUT = f"/content/{RT}_results.jsonl"
+if RT == "g4":
+    QUEUE = [("diffusers", "flux-schnell", "image", True),               # the notebook's own model
+             ("comfyui", "flux3-klein-comfy", "image", False),
+             ("comfyui", "minimax-h3-image-g4-comfy", "image", False),   # these two share one download
+             ("comfyui", "minimax-h3-g4-comfy", "video", False),
+             ("comfyui", "qwen-image-2.1-turbo-bf16-comfy", "image", False),   # these two share one download
+             ("comfyui", "qwen-image-2.1-bf16-comfy", "image", False),
+             ("comfyui", "wan22-5b-comfy", "video", False),
+             ("strata", "deepseek-strata-ist-1.75", "chat", False)]       # 231 GB: skipped if the disk can't hold it
+else:
+    QUEUE = [("diffusers", "flux-schnell", "image", True),               # the notebook's own model
+             ("comfyui", "minimax-h3-image-comfy", "image", False),      # these two share one download
+             ("comfyui", "minimax-h3-comfy", "video", False),
+             ("comfyui", "qwen-image-2.1-turbo-bf16-comfy", "image", False),   # these two share one download
+             ("comfyui", "qwen-image-2.1-bf16-comfy", "image", False),
+             ("comfyui", "wan22-5b-comfy", "video", False),
+             ("llama", "inkling-2-mini-q8", "chat", False),
+             ("strata", "inkling-2-mini-sq-20", "chat", False),
+             ("strata", "hy4-flash-sq-128", "chat", False),
+             ("maya", "hy4-flash-maya-l", "chat", False),
+             ("maya", "glm-maya-s", "chat", False),
+             ("strata", "deepseek-strata-ist-1.75", "chat", False),
+             ("strata", "deepseek-strata-ist-2.00", "chat", False),      # shares its folder with IST-1.75
+             ("llama", "deepseek-v4.1-flash-1017-iq1s", "chat", False)]  # 233 GB: skipped if the disk can't hold it
 ALL = catalog.load(); BY = catalog.by_id(ALL)
 PATHS = dict(llama=LLAMA_BIN, strata=STRATA_BIN, maya=MAYA_ROOT, tensorfold=TENSORFOLD_BIN, comfyui=COMFYUI_ROOT,
              sparsa=SPARSA_ROOT, hyperqwen=HYPERQWEN_ROOT, ninfer=NINFER_BIN, basalt=BASALT_ROOT,
@@ -34,6 +51,7 @@ def _install(engine):
         r = install.ensure_comfyui(BUILDS, pin=max((p for p in pins if p), key=install.version_key, default=None))
     elif engine == "maya": r = install.ensure_maya(BUILDS, arch=G["arch"])
     elif engine == "strata": r = install.ensure_strata(BUILDS)
+    elif engine == "llama": r = install.ensure_llama(BUILDS, G["arch"])
     else: raise ValueError(engine)
     print(f"[bg] installed {engine} in {time.time() - t0:.0f} s -> {r}", flush=True); return r
 
@@ -128,6 +146,8 @@ def measure(engine, model, kind, first):
     later = [m for _e, m, _k, _f in QUEUE[[q[1] for q in QUEUE].index(model) + 1:]]
     if not any(_wd(m) == _wd(model) for m in later):
         for d in (f"{DRIVE_DIR}/models/{_wd(model)}", f"{WS.local_models}/{_wd(model)}"):
+            if os.path.realpath(d).startswith("/content/drive"):
+                continue   # never delete the user's saved weights on Drive
             shutil.rmtree(d, ignore_errors=True)
     subprocess.run("df -h /content | tail -1", shell=True)
     return rec
