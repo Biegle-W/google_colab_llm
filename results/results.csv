@@ -47,3 +47,4 @@ g4,Strata,flash-next-strata-iq3-s,chat,187,22.12,3203,109.9,212,,,2026-12-05
 g4,Strata,hy4-flash-sq-128,chat,92,38.9,2996,8.35,916,,,2026-12-05
 g4,NInfer,ninfer-qwen3.8-flash-next,chat,13126,0.25,3203,175.1,143,,,2026-12-05
 g4,Strata NVFP4,strata-nvfp4-flash-next-gptq,chat,611,6.06,3243,96.9,425,,,2026-12-05
+l4,llama.cpp,qwen4-35b-a3b-q4,chat,2330,,3203,45.7,98,,,2026-12-05
