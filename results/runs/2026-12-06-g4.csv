@@ -1,2 +1,3 @@
 runtime,engine,model,kind,prefill_tok_s,ttft_s,prompt_tokens,decode_tok_s,cold_start_s,per_item_s,sample,date,notes
 g4,llama.cpp,deepseek-v4.1-flash-1017-iq1s,chat,,,,,,,,2026-12-06,"FAILED: llama-server exits with model loading error on llama.cpp 1579b02545 (hub retried until 2400 s); HF download 233 GB in 699 s"
+g4,Basalt,basalt-flash-next-nvfp4-dq6k,chat,955,3.34,3184,145.4,247,,,2026-12-06,"warm run (2nd of 2); 1st run: prefill 427 tok/s, TTFT 7.74 s at 3302 tokens, decode 120.2 tok/s. HF download 131.7 GB in 1010 s; Basalt build 667 s; 71 GB VRAM"
