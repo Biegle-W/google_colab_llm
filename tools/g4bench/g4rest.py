@@ -43,15 +43,16 @@ ROOTS = ["--basalt-root", install.BASALT_ROOT, "--ninfer-bin", install.NINFER_RO
 # Drive-backed models first (anonymous HF throttles after ~200 GB), biggest-risk last.
 Q = [("basalt", "basalt-flash-next-nvfp4-dq6k"), ("maya", "hy4-flash-maya-l"), ("strata", "hy4-flash-sq-128"),
      ("ninfer", "ninfer-qwen3.8-flash-next"), ("strata_nvfp4", "strata-nvfp4-flash-next-gptq"),
-     ("strata", "deepseek-strata-ist-2.00")]
-if len(sys.argv) > 1:
-    Q = [q for q in Q if q[1] in sys.argv[1:]]
+     ("strata", "deepseek-strata-ist-2.00"), ("llama", "deepseek-v4.1-flash-1017-iq1s")]
+if len(sys.argv) > 1:   # run the named models in the order given
+    Q = [q for m in sys.argv[1:] for q in Q if q[1] == m]
 
 BUILT = {}
 def _builds():
     fns = {"basalt": lambda: install.ensure_basalt(B, "120"), "maya": lambda: install.ensure_maya(B, arch="120"),
            "strata": lambda: install.ensure_strata(B), "ninfer": lambda: install.ensure_ninfer(B, "120", ref="master"),
-           "strata_nvfp4": lambda: install.ensure_strata_nvfp4(B, "120")}
+           "strata_nvfp4": lambda: install.ensure_strata_nvfp4(B, "120"),
+           "llama": lambda: install.ensure_llama(B, "120")}
     for eng in dict.fromkeys(e for e, _m in Q):
         t0 = time.time()
         try:
@@ -107,7 +108,8 @@ for i, (eng, m) in enumerate(Q):
         if BUILT[eng][0] != "ok":
             raise RuntimeError(f"{eng} build failed: {BUILT[eng][1]}")
         rec["build_s"] = BUILT[eng][2]
-        extra = {"strata": ["--strata-bin", str(BUILT[eng][1])], "maya": ["--maya-root", str(BUILT[eng][1])]}.get(eng, [])
+        extra = {"strata": ["--strata-bin", str(BUILT[eng][1])], "maya": ["--maya-root", str(BUILT[eng][1])],
+                 "llama": ["--llama-bin", str(BUILT[eng][1])]}.get(eng, [])
         if src(m) == NODRIVE and not os.path.lexists(f"{NODRIVE}/models/{wd}"):
             os.symlink(f"{LOCAL}/{wd}", f"{NODRIVE}/models/{wd}")
         hub = subprocess.Popen([sys.executable, "-m", "notebook_code", "serve", "--drive-dir", src(m), "--key-file", KEY,
