@@ -12,6 +12,12 @@ sys.path.insert(0, "/content/repo_main")
 from notebook_code import catalog, keyfile, install  # noqa: E402
 # Weights are always staged on local disk first, so Maya's import may move them instead of copying
 # (--copy needs the model's size free a second time: a 153 GB Hy4 import filled the G4's disk).
+_cp = "/content/repo_main/notebook_code/catalog.json"   # main's Hy4 Maya-L entry has drafting "auto", which Maya rejects
+_cat = json.load(open(_cp))
+for _e in _cat:
+    if _e.get("drafting") == "auto":
+        _e["drafting"] = "on"
+json.dump(_cat, open(_cp, "w"), indent=1)
 _bp = "/content/repo_main/notebook_code/backends.py"
 _bs = open(_bp).read()
 if '"--copy", "--yes"' in _bs:
