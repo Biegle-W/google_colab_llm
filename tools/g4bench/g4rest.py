@@ -14,9 +14,14 @@ from notebook_code import catalog, keyfile, install  # noqa: E402
 # (--copy needs the model's size free a second time: a 153 GB Hy4 import filled the G4's disk).
 _cp = "/content/repo_main/notebook_code/catalog.json"   # main's Hy4 Maya-L entry has drafting "auto", which Maya rejects
 _cat = json.load(open(_cp))
+# Maya's own Maya-L file list differs from the HF files the store stages (it wants an XS-named second shard), so
+# its setup re-downloads into /content/maya_models anyway and a staged copy only doubles the disk: let Maya fetch it.
+ENGINE_FETCH = {"hy4-flash-maya-l"}
 for _e in _cat:
     if _e.get("drafting") == "auto":
         _e["drafting"] = "on"
+    if _e["id"] in ENGINE_FETCH:
+        _e["engine_download"] = True
 json.dump(_cat, open(_cp, "w"), indent=1)
 _bp = "/content/repo_main/notebook_code/backends.py"
 _bs = open(_bp).read()
@@ -57,6 +62,8 @@ def _builds():
 threading.Thread(target=_builds, daemon=True).start()
 
 def src(m):
+    if m in ENGINE_FETCH:
+        return NODRIVE
     return DRIVE if os.path.isdir(f"{DRIVE}/models/{weights_dir(BY[m])}") else NODRIVE
 def free():
     return shutil.disk_usage("/content").free / 1e9
