@@ -75,9 +75,16 @@ def render(rows):
                 out.append(f"| {r['engine']} | `{r['model']}` | {per} | {_time(r['cold_start_s'])} | {sample} |")
             out += [""]
     if dropped:
-        out += ["Tested, then removed from the notebooks (a faster engine or quant, or released before June 2026; kept in the CSV): " + ", ".join(
-            f"{r['runtime'].upper()} {r['engine']} `{r['model']}` ({_num(r['decode_tok_s'], ' tok/s')})"
-            for r in dropped) + ".", ""]
+        latest = {}
+        for r in dropped:   # one entry per runtime/engine/model: its most recent run
+            k = (r["runtime"], r["engine"], r["model"])
+            if k not in latest or r["date"] >= latest[k]["date"]:
+                latest[k] = r
+        out += ["Tested, but no notebook in `notebooks/` runs them: either dropped (another engine or quant ran the same "
+                "model faster on that GPU, or the model predates June 2026) or not made yet. All runs stay in the CSV; "
+                "the latest run is shown: " + ", ".join(
+            f"{r['runtime'].upper()} {r['engine']} `{r['model']}` ({_num(r['decode_tok_s'], ' tok/s')}, {r['date']})"
+            for r in latest.values()) + ".", ""]
     out += [END]
     return "\n".join(out)
 
