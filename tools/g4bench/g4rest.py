@@ -80,7 +80,8 @@ for i, (eng, m) in enumerate(Q):
     hub = None; log = f"{LOGS}/hub_rest_{eng}_{m}.log"
     try:
         if m not in STAGED:
-            need = e["size_gb"] + 10
+            have = sum(os.path.getsize(os.path.join(r, f)) for r, _d, fs in os.walk(f"{LOCAL}/{wd}") for f in fs) / 1e9
+            need = e["size_gb"] + 10 - have   # weights already staged locally don't need room again
             if free() < need:
                 raise RuntimeError(f"skipped: needs {need:.0f} GB local disk, {free():.0f} GB free")
             stage_bg(m)
