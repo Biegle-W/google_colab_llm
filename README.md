@@ -126,6 +126,7 @@ Measured with the notebooks' hub on real Colab runtimes, one request at a time; 
 | llama.cpp | `inkling-2-mini-q8` | 4,452 tok/s | 0.78 s | 112 tok/s | 65 s |
 | llama.cpp | `qwen4-35b-a3b-q8` | 7,358 tok/s | 0.43 s | 134 tok/s | 6 s |
 | Maya | `glm-maya-s` | next run | next run | 77 tok/s | 25 min |
+| Maya | `hy4-flash-maya-l` | 66 tok/s | 65.70 s | 16 tok/s | not recorded |
 | SGLang | `qwen3.8-27b-w4a16-sglang` | 4,684 tok/s | 0.73 s | 78 tok/s | 3.8 min |
 | Strata | `flash-next-strata-iq3-s` | 187 tok/s | 22.12 s | 110 tok/s | 3.5 min |
 | Strata | `hy4-flash-sq-128` | 92 tok/s | 38.90 s | 8 tok/s | 15.3 min |
