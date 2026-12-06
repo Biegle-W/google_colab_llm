@@ -14,8 +14,8 @@ _ENGINE_PREFETCH = {
         "t4": [],
         "l4": ["inkling-2-mini-iq4", "qwen4-35b-a3b-q4"],
         "a100_40": ["qwen3.8-27b-q8", "inkling-2-mini-q8", "flash-next-iq1s"],
-        "a100_80": ["inkling-2-mini-q8", "qwen4-35b-a3b-q8"],  # Nemotron 3.5 Bolt and Sage A1.5 retired 2026-11-22
-        "g4": ["inkling-2-mini-q8", "qwen4-35b-a3b-q8"],  # same files as the A100's
+        "a100_80": ["inkling-2-mini-q8", "qwen4-35b-a3b-q8", "deepseek-v4.1-flash-1017-iq1s"],  # Nemotron 3.5 Bolt and Sage A1.5 retired 2026-11-22
+        "g4": ["inkling-2-mini-q8", "qwen4-35b-a3b-q8", "deepseek-v4.1-flash-1017-iq1s"],  # same files as the A100's; DeepSeek UD-IQ1_S (233 GB) just fits the G4 disk
     },
     "vllm": {
         "t4": [],
