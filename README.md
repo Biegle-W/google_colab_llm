@@ -104,18 +104,21 @@ Measured with the notebooks' hub on real Colab runtimes, one request at a time; 
 
 | Engine | Model notebook | Prefill | Time to first token | Decode | Cold start |
 |---|---|---|---|---|---|
+| llama.cpp | `inkling-2-mini-q8` | 1,899 tok/s | 1.85 s | 61 tok/s | 16 s |
 | llama.cpp | `qwen4-35b-a3b-q8` | 3,413 tok/s | 4.74 s | 69 tok/s | 17 s |
 | SGLang | `qwen3.8-27b-w4a16-sglang` | 2,018 tok/s | 1.76 s | 74 tok/s | 17.6 min |
 | Strata | `flash-next-strata-iq3-s` | next run | next run | 167 tok/s | 29.6 min |
+| Strata | `inkling-2-mini-sq-20` | 3,430 tok/s | 1.03 s | 81 tok/s | 1.6 min |
 | TensorFold | `qwen3.8-27b-exl3-2bpw` | next run | next run | 144 tok/s | 5.9 min |
 
 | Engine | Model notebook | Per image / 5 s clip (after the first) | Cold start | Sample |
 |---|---|---|---|---|
 | ComfyUI | `flux3-klein-comfy` | 3 s per image | 3.7 min | not saved |
-| ComfyUI | `minimax-h3-comfy` | 35 s per clip | not recorded | [a100_minimax-h3-comfy.mp4](results/samples/a100_minimax-h3-comfy.mp4) |
-| ComfyUI | `qwen-image-2.1-bf16-comfy` | 9 s per image | not recorded | <a href="results/samples/a100_qwen-image-2.1-bf16-comfy.jpg"><img src="results/samples/a100_qwen-image-2.1-bf16-comfy.jpg" width="160"></a> |
-| ComfyUI | `qwen-image-2.1-turbo-bf16-comfy` | 4 s per image | not recorded | <a href="results/samples/a100_qwen-image-2.1-turbo-bf16-comfy.jpg"><img src="results/samples/a100_qwen-image-2.1-turbo-bf16-comfy.jpg" width="160"></a> |
-| ComfyUI | `wan22-5b-comfy` | 61 s per clip | 6.4 min | [a100_wan22-5b-comfy.mp4](results/samples/a100_wan22-5b-comfy.mp4) |
+| ComfyUI | `minimax-h3-comfy` | 42 s per clip | 2.2 min | [a100_minimax-h3-comfy.mp4](results/samples/a100_minimax-h3-comfy.mp4) |
+| ComfyUI | `minimax-h3-image-comfy` | 4 s per image | 2.1 min | not saved |
+| ComfyUI | `qwen-image-2.1-bf16-comfy` | 9 s per image | 52 s | <a href="results/samples/a100_qwen-image-2.1-bf16-comfy.jpg"><img src="results/samples/a100_qwen-image-2.1-bf16-comfy.jpg" width="160"></a> |
+| ComfyUI | `qwen-image-2.1-turbo-bf16-comfy` | 4 s per image | 30 s | <a href="results/samples/a100_qwen-image-2.1-turbo-bf16-comfy.jpg"><img src="results/samples/a100_qwen-image-2.1-turbo-bf16-comfy.jpg" width="160"></a> |
+| ComfyUI | `wan22-5b-comfy` | 60 s per clip | 84 s | [a100_wan22-5b-comfy.mp4](results/samples/a100_wan22-5b-comfy.mp4) |
 
 ### G4 (RTX PRO 6000 Blackwell, 96 GB)
 
