@@ -33,12 +33,15 @@ else:
              ("maya", "glm-maya-s", "chat", False)]
 # DeepSeek (230-250 GB each) is left out: its download alone would hold a billed GPU idle for 10-30 min.
 # Stage it on a CPU runtime first, then add it back.
+_SKIP = set(filter(None, os.environ.get("BENCH_SKIP", "").split(",")))   # e.g. gated models without an HF token
+if _SKIP:
+    QUEUE = [(e, m, k, False) for e, m, k, _f in QUEUE if m not in _SKIP]   # the hub is (re)started by switch()
 ALL = catalog.load(); BY = catalog.by_id(ALL)
 PATHS = dict(llama=LLAMA_BIN, strata=STRATA_BIN, maya=MAYA_ROOT, tensorfold=TENSORFOLD_BIN, comfyui=COMFYUI_ROOT,
              sparsa=SPARSA_ROOT, hyperqwen=HYPERQWEN_ROOT, ninfer=NINFER_BIN, basalt=BASALT_ROOT,
              strata_nvfp4=STRATA_NVFP4_ROOT)
 
-FATAL = ("exiting due to model loading error", "failed to load model", "CUDA error", "out of memory",
+FATAL = ("exiting due to model loading error", "401 Unauthorized", "GatedRepoError", "403 Forbidden", "failed to load model", "CUDA error", "out of memory",
          "Segmentation fault", "core dumped", "illegal memory access")
 def fatal_in_logs(*paths):
     """Return the first fatal engine-log line, so a model that can't load fails at once instead of
