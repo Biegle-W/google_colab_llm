@@ -1,0 +1,1 @@
+{"runtime": "a100", "engine": "comfyui", "model": "minimax-h3-image-comfy", "kind": "image", "start_utc": "15:12:39", "install_s": 63, "download_s": 246, "cold_s": 127.1, "warm1_s": 4.1, "warm2_s": 4.1, "smi_after": "46374 MiB, 75.61 W, 0 %", "comfyui": "v0.46.2", "size": "1024x1024", "source": "HF"}
