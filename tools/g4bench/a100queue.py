@@ -18,8 +18,7 @@ if RT == "g4":
              ("comfyui", "minimax-h3-g4-comfy", "video", False),
              ("comfyui", "qwen-image-2.1-turbo-bf16-comfy", "image", False),   # these two share one download
              ("comfyui", "qwen-image-2.1-bf16-comfy", "image", False),
-             ("comfyui", "wan22-5b-comfy", "video", False),
-             ("strata", "deepseek-strata-ist-1.75", "chat", False)]       # 231 GB: skipped if the disk can't hold it
+             ("comfyui", "wan22-5b-comfy", "video", False)]
 else:
     QUEUE = [("diffusers", "flux-schnell", "image", True),               # the notebook's own model
              ("comfyui", "minimax-h3-image-comfy", "image", False),      # these two share one download
@@ -31,14 +30,30 @@ else:
              ("strata", "inkling-2-mini-sq-20", "chat", False),
              ("strata", "hy4-flash-sq-128", "chat", False),
              ("maya", "hy4-flash-maya-l", "chat", False),
-             ("maya", "glm-maya-s", "chat", False),
-             ("strata", "deepseek-strata-ist-1.75", "chat", False),
-             ("strata", "deepseek-strata-ist-2.00", "chat", False),      # shares its folder with IST-1.75
-             ("llama", "deepseek-v4.1-flash-1017-iq1s", "chat", False)]  # 233 GB: skipped if the disk can't hold it
+             ("maya", "glm-maya-s", "chat", False)]
+# DeepSeek (230-250 GB each) is left out: its download alone would hold a billed GPU idle for 10-30 min.
+# Stage it on a CPU runtime first, then add it back.
 ALL = catalog.load(); BY = catalog.by_id(ALL)
 PATHS = dict(llama=LLAMA_BIN, strata=STRATA_BIN, maya=MAYA_ROOT, tensorfold=TENSORFOLD_BIN, comfyui=COMFYUI_ROOT,
              sparsa=SPARSA_ROOT, hyperqwen=HYPERQWEN_ROOT, ninfer=NINFER_BIN, basalt=BASALT_ROOT,
              strata_nvfp4=STRATA_NVFP4_ROOT)
+
+FATAL = ("exiting due to model loading error", "failed to load model", "CUDA error", "out of memory",
+         "Segmentation fault", "core dumped", "illegal memory access")
+def fatal_in_logs(*paths):
+    """Return the first fatal engine-log line, so a model that can't load fails at once instead of
+    holding a billed GPU for the whole loading cap (2026-12-06: a G4 waited 40 min on a dead load)."""
+    import glob as _g
+    for p in paths:
+        for f in (_g.glob(p + "/*.log") if os.path.isdir(p) else [p]):
+            try:
+                tail = open(f, errors="ignore").read()[-20000:]
+            except OSError:
+                continue
+            for line in tail.splitlines():
+                if any(k in line for k in FATAL):
+                    return f"{os.path.basename(f)}: {line.strip()[:300]}"
+    return None
 
 def _wd(m):
     return BY[m].get("weights_dir") or m
@@ -84,6 +99,8 @@ def switch(engine, model):
     t1 = time.time(); fut = DOWNLOADS.get(model) or DL.submit(_download, model); fut.result()
     dl = round(time.time() - t1)
     HUB_LOG = str(WS.logs / f"hub_{engine}.log")
+    for _f in glob.glob(str(WS.engine_logs) + "/*.log"):
+        os.rename(_f, _f + ".old")
     args = [sys.executable, "-m", "notebook_code", "serve", "--drive-dir", DRIVE_DIR,
             "--local-dir", str(WS.local_models), "--log-dir", str(WS.engine_logs), "--port", str(PORT),
             "--llama-bin", PATHS["llama"], "--strata-bin", PATHS["strata"], "--maya-root", PATHS["maya"],
@@ -106,6 +123,8 @@ def _post(path, body, cap_s, timeout=7200):
         if r.status_code != 503: break
         if time.time() - t0 > cap_s: raise RuntimeError(f"still loading after {cap_s} s: {r.text[:300]}")
         if hub_proc.poll() is not None: raise RuntimeError("hub exited")
+        bad = fatal_in_logs(HUB_LOG, str(WS.engine_logs))
+        if bad: raise RuntimeError("engine failed to load: " + bad)
         time.sleep(10)
     if not r.ok: raise RuntimeError(f"HTTP {r.status_code}: {r.text[:400]}")
     return round(time.time() - t0, 1), r.json()

@@ -47,6 +47,23 @@ Q = [("basalt", "basalt-flash-next-nvfp4-dq6k"), ("maya", "hy4-flash-maya-l"), (
 if len(sys.argv) > 1:   # run the named models in the order given
     Q = [q for m in sys.argv[1:] for q in Q if q[1] == m]
 
+FATAL = ("exiting due to model loading error", "failed to load model", "CUDA error", "out of memory",
+         "Segmentation fault", "core dumped", "illegal memory access")
+def fatal_in_logs(*paths):
+    """Return the first fatal engine-log line, so a model that can't load fails at once instead of
+    holding a billed GPU for the whole loading cap (2026-12-06: a G4 waited 40 min on a dead load)."""
+    import glob as _g
+    for p in paths:
+        for f in (_g.glob(p + "/*.log") if os.path.isdir(p) else [p]):
+            try:
+                tail = open(f, errors="ignore").read()[-20000:]
+            except OSError:
+                continue
+            for line in tail.splitlines():
+                if any(k in line for k in FATAL):
+                    return f"{os.path.basename(f)}: {line.strip()[:300]}"
+    return None
+
 BUILT = {}
 def _builds():
     fns = {"basalt": lambda: install.ensure_basalt(B, "120"), "maya": lambda: install.ensure_maya(B, arch="120"),
@@ -89,6 +106,8 @@ for i, (eng, m) in enumerate(Q):
     rec = {"runtime": "g4", "engine": eng, "model": m, "start_utc": time.strftime("%H:%M:%S", time.gmtime()),
            "source": "Drive" if src(m) == DRIVE else "HF", "size_gb": e.get("size_gb")}
     hub = None; log = f"{LOGS}/hub_rest_{eng}_{m}.log"
+    for _f in glob.glob(LOGS + "/engines/*.log"):
+        os.rename(_f, _f + ".old")
     try:
         if m not in STAGED:
             have = sum(os.path.getsize(os.path.join(r, f)) for r, _d, fs in os.walk(f"{LOCAL}/{wd}") for f in fs) / 1e9
@@ -129,6 +148,9 @@ for i, (eng, m) in enumerate(Q):
                 pass
             if hub.poll() is not None:
                 raise RuntimeError("hub exited")
+            bad = fatal_in_logs(log, LOGS + "/engines")
+            if bad:
+                raise RuntimeError("engine failed to load: " + bad)
             if time.time() - t0 > 2400:
                 raise RuntimeError("still loading after 2400 s")
             time.sleep(10)
