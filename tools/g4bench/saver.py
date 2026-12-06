@@ -31,3 +31,4 @@ def save(rec, local_path):
         except OSError as ex:
             print(f"[saver] Drive copy failed: {ex!r}", flush=True)
     print(f"[saver] saved {rec.get('model')} to {', '.join(where)}", flush=True)
+    print("[result] " + line.strip(), flush=True)   # also in the cell output, readable from the browser
