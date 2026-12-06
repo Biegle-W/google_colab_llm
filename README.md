@@ -121,7 +121,7 @@ Measured with the notebooks' hub on real Colab runtimes, one request at a time; 
 
 | Engine | Model notebook | Prefill | Time to first token | Decode | Cold start |
 |---|---|---|---|---|---|
-| Basalt | `basalt-flash-next-nvfp4-dq6k` | next run | next run | 273 tok/s | not recorded |
+| Basalt | `basalt-flash-next-nvfp4-dq6k` | 955 tok/s | 3.34 s | 145 tok/s | 4.1 min |
 | HyperQwen | `hyperqwen-qwen3.8-27b-dflash2` | 4,807 tok/s | 0.68 s | 147 tok/s | 87 s |
 | llama.cpp | `inkling-2-mini-q8` | 4,452 tok/s | 0.78 s | 112 tok/s | 65 s |
 | llama.cpp | `qwen4-35b-a3b-q8` | 7,358 tok/s | 0.43 s | 134 tok/s | 6 s |

@@ -24,7 +24,7 @@ a100,ComfyUI,flux3-klein-comfy,image,,,,,224,3,,2026-11-10
 a100,ComfyUI,minimax-h3-comfy,video,,,,,,35,samples/a100_minimax-h3-comfy.mp4,2026-11-10
 a100,ComfyUI,qwen-image-2.1-bf16-comfy,image,,,,,,9,samples/a100_qwen-image-2.1-bf16-comfy.jpg,2026-11-10
 a100,ComfyUI,qwen-image-2.1-turbo-bf16-comfy,image,,,,,,4,samples/a100_qwen-image-2.1-turbo-bf16-comfy.jpg,2026-11-10
-g4,Basalt,basalt-flash-next-nvfp4-dq6k,chat,,,,273,,,,2026-11-08
+g4,Basalt,basalt-flash-next-nvfp4-dq6k,chat,955,3.34,3184,145.4,247,,,2026-12-06
 g4,HyperQwen,hyperqwen-qwen3.8-27b-dflash2,chat,4807,0.68,3203,146.6,87,,,2026-12-05
 g4,Maya,glm-maya-s,chat,,,,77,1500,,,2026-11-08
 g4,NInfer,ninfer-qwen3.8-27b-nvfp4,chat,,,,187,67,,,2026-11-07
