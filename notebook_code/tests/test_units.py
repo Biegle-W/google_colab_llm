@@ -1156,7 +1156,8 @@ class RuntimeEngineModelLayout(unittest.TestCase):
         plan = recommend.notebook_plan()
         self.assertIn(("g4", "basalt", "basalt-flash-next-nvfp4-dq6k"), plan)
         self.assertIn(("g4", "hyperqwen", "hyperqwen-qwen3.8-27b-dflash2"), plan)   # Qwen3.8-27B: 315 tok/s
-        self.assertFalse([x for x in plan if x[1] in ("ninfer", "strata_nvfp4")])    # slower, own weights
+        self.assertEqual([x for x in plan if x[1] in ("ninfer", "strata_nvfp4")],      # slower, own weights; but
+                         [("g4", "ninfer", "ninfer-qwen4-35b-a3b")])                # Qwen4 with DFlash2
         self.assertIn(("l4", "comfyui", "minimax-h3-l4-comfy"), plan)
         self.assertEqual({rt for rt, _, _ in plan}, {"l4", "a100", "g4"})       # only the three GPU runtimes
         self.assertNotIn(("a100", "maya", "deepseek-maya-xs"), plan)          # 282 GB: A100 disks are 236 GB
@@ -1297,7 +1298,7 @@ class HyperQwenAndNInfer(unittest.TestCase):
         self.assertEqual(len(self.ids("hyperqwen", self.G4)), 3)
         self.assertEqual(self.ids("ninfer", self.A100), [])
         self.assertEqual(self.ids("ninfer", self.L4), [])
-        self.assertEqual(len(self.ids("ninfer", self.G4)), 4)
+        self.assertEqual(len(self.ids("ninfer", self.G4)), 5)
         e = catalog.by_id(catalog.load())["ninfer-qwen3.8-27b"]
         self.assertIn("sm_120", catalog.why_not(e, 85.9, arch="80"))
         self.assertIsNone(catalog.why_not(e, 85.9))                          # arch unknown -> not checked
@@ -1309,7 +1310,7 @@ class HyperQwenAndNInfer(unittest.TestCase):
             return recommend.for_engine(eng, gpu[0], arch=gpu[1])["prefetch"]
         self.assertEqual(rec("hyperqwen", self.A100), [])        # TensorFold is faster on the A100
         self.assertEqual(rec("hyperqwen", self.G4), ["hyperqwen-qwen3.8-27b-dflash2"])
-        self.assertEqual(rec("ninfer", self.G4), [])              # HyperQwen and Basalt are faster
+        self.assertEqual(rec("ninfer", self.G4), ["ninfer-qwen4-35b-a3b"])   # Qwen3.8-27B / Flash-Next: HyperQwen and Basalt are faster
         self.assertEqual(rec("ninfer", self.A100), [])
 
     def test_hyperqwen_disk_counts_the_prepared_copy(self):
@@ -2183,7 +2184,8 @@ class BasaltAndStrataNvfp4(unittest.TestCase):
             self.assertIsNone(catalog.why_not(e, 102.6, ram_gb=176, disk_gb=253, arch="120"), mid)
             self.assertIn("sm_120", catalog.why_not(e, 85.9, ram_gb=167, disk_gb=350, arch="80"))
         from notebook_code import recommend
-        self.assertEqual(recommend.for_engine("basalt", 102.6, arch="120")["prefetch"], ["basalt-flash-next-nvfp4-dq6k"])
+        self.assertEqual(recommend.for_engine("basalt", 102.6, arch="120")["prefetch"],
+                         ["basalt-flash-next-nvfp4-dq6k", "basalt-qwen4-35b-a3b"])
         self.assertEqual(recommend.for_engine("strata_nvfp4", 102.6, arch="120")["prefetch"], [])   # Basalt faster
 
     def test_basalt_command_and_env(self):
@@ -3119,3 +3121,67 @@ class ComfyEditor(unittest.TestCase):
         self.assertIn("tunnel.choose_comfy_editor(", text("comfyui", "flux3-klein-comfy"))
         self.assertNotIn("tunnel.choose_comfy_editor(", text("diffusers", "flux-schnell"))
         self.assertNotIn("tunnel.choose_comfy_editor(", text("llama", "inkling-2-mini-q8"))
+
+
+class Qwen4FromForumRoundup(unittest.TestCase):
+    """Qwen4-35B-A3B on the engines a forum roundup of community results found fastest per card class: NInfer and
+    Basalt (both with the DFlash 2 drafter) on the G4, Strata's own builds on the L4 and the A100 80 GB."""
+
+    def test_plan(self):
+        from notebook_code import recommend
+        plan = recommend.notebook_plan()
+        for x in (("g4", "ninfer", "ninfer-qwen4-35b-a3b"), ("g4", "basalt", "basalt-qwen4-35b-a3b"),
+                  ("l4", "strata", "qwen4-35b-a3b-strata-balanced"), ("a100", "strata", "qwen4-35b-a3b-strata-ultra")):
+            self.assertIn(x, plan)
+        self.assertNotIn(("g4", "strata", "qwen4-35b-a3b-strata-ultra"), plan)   # NInfer and Basalt beat it there
+
+    def test_fit(self):
+        by = catalog.by_id(catalog.load())
+        self.assertIsNone(catalog.why_not(by["qwen4-35b-a3b-strata-balanced"], 22.5, 53, 200, "89"))
+        self.assertIsNone(catalog.why_not(by["qwen4-35b-a3b-strata-ultra"], 80, 167, 351, "80"))
+        for mid in ("ninfer-qwen4-35b-a3b", "basalt-qwen4-35b-a3b"):
+            self.assertIsNone(catalog.why_not(by[mid], 95.6, 167, 253, "120"))
+            self.assertIsNotNone(catalog.why_not(by[mid], 80, 167, 351, "80"))
+
+    def test_strata_links_the_files_and_skips_model_path(self):
+        e = catalog.by_id(catalog.load())["qwen4-35b-a3b-strata-balanced"]
+        with tempfile.TemporaryDirectory() as d:
+            Path(d, "m").mkdir()
+            for name in e["files"]:
+                Path(d, "m", name).write_bytes(b"")
+            data = Path(d, "strata_data")
+            args = backends.strata_command(e, Path(d, "m"), 131072, port=30050, data_dir=data)
+            linked = sorted(x.name for x in (data / "models" / "qwen4-35b-a3b").iterdir())
+        self.assertEqual(linked, sorted(e["files"]))       # the PLE table is a .gguf but must not go to --model-path
+        self.assertNotIn("--model-path", args)
+        self.assertEqual(args[args.index("--family") + 1], "qwen4-35b-a3b")
+        self.assertEqual(args[args.index("--model") + 1], "Balanced")
+        for flag, value in (("--mtp", "on"), ("--ple", "q4"), ("--effort", "off")):
+            self.assertEqual(args[args.index(flag) + 1], value)
+
+    def test_strata_version_has_qwen4(self):
+        sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "tools"))
+        import engine_updates as u
+        self.assertGreaterEqual(u.vkey(install.VERSIONS["strata"]["label"]), u.vkey("v0.2.26"))
+
+    def test_ninfer_runs_dflash2(self):
+        e = catalog.by_id(catalog.load())["ninfer-qwen4-35b-a3b"]
+        args = backends.ninfer_command(e, "/content/models/m/qwen4_35b_a3b.ninfer", 262144, "ninfer-serve")
+        for flag, value in (("--spec", "dflash2"), ("--draft-tokens", "7"), ("--proposal-head", "full"),
+                            ("--kv-dtype", "fp8")):
+            self.assertEqual(args[args.index(flag) + 1], value)
+
+    def test_basalt_pack_and_build(self):
+        e = catalog.by_id(catalog.load())["basalt-qwen4-35b-a3b"]
+        args = backends.basalt_command(e, "/content/models/m/Qwen4-35B-A3B-NVFP4.basalt", 262144, "/content/basalt")
+        self.assertEqual(args[args.index("--kv") + 1], "int8")
+        self.assertEqual(args[args.index("--ple-io") + 1], "ram")
+        self.assertNotIn("--spec", args)                   # DFlash 2 drafts by default on one card
+        sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "tools"))
+        import engine_updates as u
+        self.assertGreaterEqual(u.vkey(install.VERSIONS["basalt"]["label"]), u.vkey("v0.7.1"))
+        cmds = []
+        with tempfile.TemporaryDirectory() as d:
+            with mock.patch.object(install, "ensure_cuda13", return_value="/usr/local/cuda"):
+                install.ensure_basalt(d, "120", run=cmds.append, log=lambda *a: None, root=os.path.join(d, "b"))
+        self.assertTrue(any("-DBASALT_MODELS=qwen4exp" in c for c in cmds))   # required since 0.7

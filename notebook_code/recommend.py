@@ -40,12 +40,16 @@ _ENGINE_PREFETCH = {
     },
     "strata": {
         "t4": [],
-        "l4": ["flash-next-gyro-s", "inkling-2-mini-sq-20"],  # one quant per model, kept by the Colab test results (results/results.csv)
+        "l4": ["flash-next-gyro-s", "inkling-2-mini-sq-20",
+               "qwen4-35b-a3b-strata-balanced"],  # Qwen4: Strata ~4x llama.cpp on 16-24 GB cards (forum roundup)
+        # one quant per model, kept by the Colab test results (results/results.csv)
         # (Gyro-S 68 tok/s beat Flash-Next Q2 46 and Swift IQ2_XS 55 on the L4)
         "a100_40": ["flash-next-strata-iq3-xxs", "flash-next-gyro-m", "flash-next-swift-iq3-xxs",
                     "qwen36-strata-q4", "flash-next-strata-q2"],
         "a100_80": ["flash-next-strata-iq3-s", "deepseek-strata-ist-2.00", "hy4-flash-sq-128",
-                    "inkling-2-mini-sq-20"],  # DeepSeek: 249 GB, on the 351 GB NVMe  # one quant per model, kept by the Colab test results (results/results.csv)
+                    "inkling-2-mini-sq-20", "qwen4-35b-a3b-strata-ultra"],
+        # DeepSeek: 249 GB, on the 351 GB NVMe; Qwen4: against llama.cpp Q8_0 (69 tok/s). One quant per model, kept by
+        # the Colab test results (results/results.csv)
         "g4": ["deepseek-strata-ist-1.75", "hy4-flash-sq-128", "inkling-2-mini-sq-20",
                "flash-next-strata-iq3-s"],  # DeepSeek's smallest set; Flash-Next IQ3_S: re-test against Basalt (273 tok/s) on v0.2.19's Blackwell kernels
         # DeepSeek (249-347 GB) is left out: it needs a local copy and the G4 disk is 225 GB.
@@ -92,9 +96,10 @@ _ENGINE_PREFETCH = {
         "l4": [],
         "a100_40": [],
         "a100_80": [],
-        "g4": [],  # Qwen3.8-27B: HyperQwen; Flash-Next: Basalt (both faster)
+        "g4": ["ninfer-qwen4-35b-a3b"],  # Qwen4 with DFlash2; Qwen3.8-27B: HyperQwen; Flash-Next: Basalt (faster)
     },
-    "basalt": {"t4": [], "l4": [], "a100_40": [], "a100_80": [], "g4": ["basalt-flash-next-nvfp4-dq6k"]},
+    "basalt": {"t4": [], "l4": [], "a100_40": [], "a100_80": [], "g4": ["basalt-flash-next-nvfp4-dq6k",
+                                                                                  "basalt-qwen4-35b-a3b"]},
     "strata_nvfp4": {"t4": [], "l4": [], "a100_40": [], "a100_80": [], "g4": []},
 }
 
@@ -220,11 +225,12 @@ _ENGINE_NOTES = {
         "l4": ["NInfer builds only for Blackwell sm_120: use the G4 runtime."],
         "a100_40": ["NInfer builds only for Blackwell sm_120: use the G4 runtime."],
         "a100_80": ["NInfer builds only for Blackwell sm_120: use the G4 runtime."],
-        "g4": ["G4: Qwen3.8-27B NVFP4 / int, Qwen3.6-35B-A3B, Flash-Next with CPU expert offload. "
+        "g4": ["G4: Qwen4-35B-A3B NVFP4 with the DFlash 2 drafter (7 tokens); Qwen3.8-27B NVFP4 / int, Qwen3.6-35B-A3B. "
                "First run builds NInfer with CUDA 13 (cached on Drive)."],
     },
     "basalt": {**{b: ["Basalt builds only for Blackwell sm_120: use the G4 runtime."] for b in ("t4", "l4", "a100_40", "a100_80")},
                "g4": ["G4: Flash-Next NVFP4-DQ6_K (132 GB): experts the GPU does not hold stay in RAM. "
+                      "Qwen4-35B-A3B NVFP4 (34 GB) with the DFlash 2 drafter. "
                       "First run builds Basalt with CUDA 13 (cached on Drive)."]},
     "strata_nvfp4": {**{b: ["The Strata NVFP4 fork's setup here targets the G4 runtime (Blackwell sm_120)."]
                         for b in ("t4", "l4", "a100_40", "a100_80")},
@@ -286,12 +292,12 @@ ENGINE_META = {
     "ninfer": {
         "title": "NInfer",
         "kind": "chat",
-        "summary": "Native C++/CUDA (G4 only): Qwen3.8-27B NVFP4/int, Qwen3.6-35B-A3B, Flash-Next",
+        "summary": "Native C++/CUDA (G4 only): Qwen4-35B-A3B NVFP4 + DFlash2, Qwen3.8-27B NVFP4/int, Qwen3.6-35B-A3B",
     },
     "basalt": {
         "title": "Basalt",
         "kind": "chat",
-        "summary": "Strata fork for Blackwell (G4 only): Qwen3.8-Flash-Next NVFP4-DQ6_K",
+        "summary": "Strata fork for Blackwell (G4 only): Qwen3.8-Flash-Next NVFP4-DQ6_K, Qwen4-35B-A3B NVFP4",
     },
     "strata_nvfp4": {
         "title": "Strata NVFP4",

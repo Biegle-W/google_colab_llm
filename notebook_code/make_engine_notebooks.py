@@ -210,6 +210,7 @@ def _model_table(engine):
         return [
             "| Catalog id | Notes |",
             "|---|---|",
+            "| `ninfer-qwen4-35b-a3b` | Qwen4-35B-A3B NVFP4 + DFlash2 x7, n-gram table in RAM |",
             "| `ninfer-qwen3.8-27b-nvfp4` | Qwen3.8-27B NVFP4 + MTP x3 |",
             "| `ninfer-qwen3.8-27b` | Qwen3.8-27B group-wise int + MTP x3 |",
             "| `ninfer-qwen3.6-35b-a3b` | Qwen3.6-35B-A3B MoE + MTP x3 |",
@@ -224,6 +225,7 @@ def _model_table(engine):
             "| Catalog id | Notes |",
             "|---|---|",
             "| `basalt-flash-next-nvfp4-dq6k` | Flash-Next NVFP4-DQ6_K, one 132 GB `.basalt` file, MTP drafting |",
+            "| `basalt-qwen4-35b-a3b` | Qwen4-35B-A3B NVFP4, one 34 GB `.basalt` file, DFlash2 drafting |",
             "",
             "Official: [jesdga95/basalt](https://github.com/jesdga95/basalt) `bin/basalt serve MODEL.basalt`. "
             "Builds only for Blackwell sm_120, so **G4 runtime only**; first run builds it with CUDA 13 "

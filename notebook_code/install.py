@@ -746,10 +746,13 @@ def _uv_venv_commands(root, venv, python_version="3.12", python=None):
             f"cd {root} && {uv} venv --seed --python {python_version} --managed-python {venv}"]
 
 
-# ---- Basalt (Strata fork for Blackwell: Qwen3.8-Flash-Next NVFP4 .basalt packs) ------------------------------
+# ---- Basalt (Strata fork for Blackwell: Qwen3.8-Flash-Next and Qwen4-35B-A3B NVFP4 .basalt packs) ------------------------------
 BASALT_REPO = "https://github.com/jesdga95/basalt.git"
 BASALT_PIN = pin("basalt")
 BASALT_ROOT = "/content/basalt"
+# Since 0.7 the configure step needs the list of architectures to compile. qwen4exp covers both models the
+# notebooks run (Qwen3.8-Flash-Next and Qwen4-35B-A3B) and keeps the build short.
+BASALT_MODELS = "qwen4exp"
 
 
 def basalt_tarball(builds_dir, ref=BASALT_PIN):
@@ -780,7 +783,7 @@ def ensure_basalt(builds_dir, arch, refresh=False, run=sh, log=print, ref=BASALT
     run(f"rm -rf {root} && mkdir -p {root} && cd {root} && git init -q && "
         f"git fetch -q --depth 1 {BASALT_REPO} {ref} && git checkout -q FETCH_HEAD")
     env = f"PATH={cuda_home}/bin:$PATH CUDACXX={cuda_home}/bin/nvcc CUDA_HOME={cuda_home}"
-    run(f"cd {root} && {env} cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release && "
+    run(f"cd {root} && {env} cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DBASALT_MODELS={BASALT_MODELS} && "
         f"{env} cmake --build build -j")
     for cmd in _uv_venv_commands(root, "venv"):
         run(cmd)

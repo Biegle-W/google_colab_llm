@@ -16,6 +16,7 @@ engine and serves only that model. Settings: `settings/settings_<engine>.json`.
 |---|---|---|---|
 | **Qwen3.8-27B** | **vLLM W4A16/FP8** or **SGLang W4A16** or **TensorFold EXL3+DFlash2**; on G4 also **HyperQwen** / **NInfer** | llama.cpp Q4 | HyperQwen speculation on A100 (sm80 fault) |
 | **Qwen3.8-Flash-Next** | **Strata** (ISTA / Gyro / Swift) | llama.cpp Unsloth GGUF | Official vLLM/SGLang (multi-GPU) |
+| **Qwen4-35B-A3B** | G4: **NInfer** NVFP4 + DFlash2 or **Basalt** NVFP4 + DFlash2; L4: **Strata** Balanced + MTP; A100 80 GB: llama.cpp Q8_0 + MTP (measured 69 tok/s) vs **Strata** Ultra + MTP | llama.cpp Q8_0 / Q4_K_M | vLLM / SGLang (no pip release with Qwen4 yet) |
 | **Qwen3.6-35B-A3B** | **Strata** (`--family qwen36`) or vLLM FP8 | llama.cpp Unsloth | — |
 | **GLM-5.3-Flash** | **Maya** (Maya-S24 / Maya-S / Maya-XS) | llama.cpp Unsloth GGUF (experimental) | Official vLLM/SGLang (TP4–8) |
 | **DeepSeek-V4.1-Flash-1017** | **Maya** (`maya-ds4`) or **Strata** (`strata-dsv41`) | Unsloth llama.cpp GGUF | Multi-GPU FP8 stacks |
@@ -25,6 +26,18 @@ engine and serves only that model. Settings: `settings/settings_<engine>.json`.
 | **Qwen-Image-2.1** | **ComfyUI**: Turbo INT8 + INT8 encoder (L4); Turbo / base BF16 (A100, G4) | Diffusers NF4 / BF16 | — |
 | **FLUX.3 Klein / Wan 2.2** | **ComfyUI** | — | Diffusers hub (not catalogued) |
 | **MiniMax-H3** | **ComfyUI** (`/v1/videos/generations`): pruned INT8 (L4), INT8 + INT8 encoder (A100), INT8 + NVFP4 encoder (G4); Turbo 8-step LoRA | — | Diffusers (no H3 pipeline) |
+
+### Qwen4-35B-A3B: community results (lcz.me forum roundup, 2026-12-04..06)
+
+A roundup of 38+ user posts (numbers not strictly comparable: quant, context, MTP/DFlash and cold/warm differ):
+- RTX PRO 6000 / 6000D (= G4): Basalt beat Maya and Strata on prefill and decode (6000D, 32K cold: prefill 15,774,
+  decode 265 tok/s, ~500 with MTP; Maya 5,304 / 115, Strata Balanced 2,805 / 169). On the RTX PRO 6000 Basalt 0.7.0
+  NVFP4 + DFlash2 had the best single stream (338 tok/s prose); SGLang NVFP4 + MTP ~270 single but stronger batched.
+- RTX 5090: NInfer NVFP4 + DFlash2 610-620 tok/s at 128K (upstream: 661 tok/s at one request).
+- 16-24 GB cards: Strata with Unsloth UD-IQ4_XS + MTP 180-300 tok/s (4070 Ti SUPER 182-219 vs llama.cpp 48.6;
+  3090 221). Strata has no real batching (2-4 streams barely beat one); Seppia (DFlash2) beat Strata on the 3090.
+- No A100 or L4 posts. What this repo does with it: G4 gets NInfer and Basalt notebooks for Qwen4, the L4 and the
+  A100 get Strata's own Qwen4 builds next to llama.cpp, until a Colab run decides.
 
 ## Official references
 
