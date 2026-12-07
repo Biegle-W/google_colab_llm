@@ -39,19 +39,19 @@
     "repo": "Neroued/ninfer",
     "source": "git",
     "track": "head",
-    "version": "520d9ce637e4d745893e99a4f19f935641f82bbc",
-    "label": "520d9ce6",
+    "version": "218171ca023945861d64f5e4373499ab6d96a06e",
+    "label": "218171ca",
     "tested": "a754fcf3bf524494aa927c2f54e0cbfb58f569ab",
-    "updated": "2026-11-25"
+    "updated": "2026-12-07"
   },
   "basalt": {
     "repo": "jesdga95/basalt",
     "source": "git",
     "track": "tag:^v\\d+\\.\\d+\\.\\d+$",
-    "version": "ff0b978d2ee9ff195d113b6feb80961b2d2f99ef",
-    "label": "v0.5.5",
+    "version": "7f065b409ba365db6a44ad12d9b7e2fac203439d",
+    "label": "v0.7.1",
     "tested": "364815560d2d2fc5e0db37c86191065abe7c6309",
-    "updated": "2026-11-25"
+    "updated": "2026-12-07"
   },
   "strata_nvfp4": {
     "repo": "sergqwer/strata-nvfp4",
@@ -66,10 +66,10 @@
     "repo": "Niko1221/Strata",
     "source": "release",
     "track": "tag:^v\\d+\\.\\d+\\.\\d+(\\.\\d+)?$",
-    "version": "v0.2.20",
-    "label": "v0.2.20",
+    "version": "v0.2.28",
+    "label": "v0.2.28",
     "tested": null,
-    "updated": "2026-11-25"
+    "updated": "2026-12-07"
   },
   "maya": {
     "repo": "mw00/project-maya",

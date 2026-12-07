@@ -217,8 +217,13 @@ for what has run since.
 | 2 | Hy4-Flash: Strata vs Maya | `strata/hy4-flash-sq-128` vs `maya/hy4-flash-maya-l` | new; Maya compiles ~1 h on its first start per GPU type |
 | 3 | Flash-Next | G4: `strata/flash-next-strata-iq3-s` vs `basalt/basalt-flash-next-nvfp4-dq6k` · A100: `strata/flash-next-strata-iq3-s` | G4 Basalt 273 tok/s; A100 Strata IQ3_S 167 tok/s (older Strata) |
 | 4 | Engine retests from 15db690 | llama b12648, comfyui v0.46.2, tensorfold v1.3.4, ninfer 520d9ce6, basalt v0.5.5, strata-nvfp4 nvfp4.7 | earlier rows in `results/results.csv` |
+| 5 | Qwen4-35B-A3B per runtime (forum roundup picks) | G4: `ninfer/ninfer-qwen4-35b-a3b` vs `basalt/basalt-qwen4-35b-a3b` vs `llama/qwen4-35b-a3b-q8` · A100: `strata/qwen4-35b-a3b-strata-ultra` vs `llama/qwen4-35b-a3b-q8` · L4: `strata/qwen4-35b-a3b-strata-balanced` vs `llama/qwen4-35b-a3b-q4` | A100 llama.cpp Q8_0 + MTP 69 tok/s; forum: NInfer ~610 (5090), Basalt ~340 (PRO 6000), Strata 180-300 (16-48 GB cards) |
 
 Code paths no GPU has exercised yet (watch these closely, they are the likeliest to break):
+- Qwen4 on Strata's own `.strata` builds (v0.2.28): the Balanced / Ultra file, the PLE n-gram GGUF and the MTP
+  sidecar are linked into `<strata data-dir>/models/qwen4-35b-a3b/` with `--mtp on --ple q4|q8 --effort off`.
+- Basalt 0.7.1 (now built with `-DBASALT_MODELS=qwen4exp`, required since 0.7) and NInfer 218171ca: rebuilt for
+  Qwen4; the Flash-Next Basalt notebook uses the same new build.
 - Strata `.strata` families (Hy4, Inkling) are hard-linked into `<strata data-dir>/models/<family>/` instead of
   `--model-path` (commit b7b519e). A CPU test showed Strata accepts the files; whether it *starts* needs a GPU.
 - hf_xet high-performance downloads on ≥64 GB RAM hosts (commit 7502666).
@@ -277,3 +282,12 @@ Newest last. Every session adds a dated entry when it finishes something.
   Qwen4 Q4 shards, `ninfer-qwen4-35b-a3b` (neroued/Qwen4-35B-A3B-NInfer, 34.2 GB) and `basalt-qwen4-35b-a3b-nvfp4`
   (jesdga/Qwen4-35B-A3B-Basalt, 46.2 GB); the last two have no notebook yet (G4 bench entries only). The old
   single-file `models/qwen4-35b-a3b-q8/Qwen4-35B-A3B-Q8_0.gguf` (59 GB) is now unused and was left in place.
+- 2026-12-07 (cloud, branch `claude/project-thread-8v1tgz`): Qwen4-35B-A3B setups from a forum roundup of community
+  results (lcz.me topic 3611; summary in `notebook_code/ENGINE_MATRIX.md`). No GPU run. New notebooks: G4
+  `ninfer/ninfer-qwen4-35b-a3b` (DFlash2 x7, full FP8 head, as upstream benchmarks it) and `basalt/basalt-qwen4-35b-a3b`
+  (DFlash2, `--kv int8 --ple-io ram`); L4 `strata/qwen4-35b-a3b-strata-balanced`; A100 `strata/qwen4-35b-a3b-strata-ultra`
+  (MTP on, thinking off). The llama.cpp Qwen4 notebooks stay until a run decides (planned test block row 5). Pins:
+  Basalt v0.7.1, NInfer 218171ca, Strata v0.2.28. Drive: `models/ninfer-qwen4-35b-a3b` is current (HF file unchanged
+  since 2026-12-04); `models/basalt-qwen4-35b-a3b-nvfp4` (46 GB) is Basalt's first Qwen4 pack, replaced upstream on
+  2026-12-06 by a 34.4 GB one, so the new notebook downloads that into `models/basalt-qwen4-35b-a3b` and the old folder
+  can be deleted. DeepSeek on Maya was left to the GPU retest thread.

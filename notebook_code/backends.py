@@ -178,15 +178,17 @@ def strata_command(entry, model_path, ctx, strata_bin="strata", port=None, data_
             "--vision", entry.get("vision", "off"),
             "--tune", "skip"]
     have = _walk_names(model_path) if model_path and os.path.isdir(str(model_path)) else []
-    if any(p.endswith(".strata") for p in have):
-        # Native .strata families (Hy4-Flash, Inkling 2 Mini): --model-path takes only .gguf, so the files go where
-        # Strata looks for them itself, <data-dir>/models/<family> (checked by exact size; nothing is downloaded).
+    native = any(p.endswith(".strata") for p in have)
+    if native:
+        # Native .strata families (Hy4-Flash, Inkling 2 Mini, Qwen4-35B-A3B): --model-path takes only .gguf, so the
+        # files go where Strata looks for them itself, <data-dir>/models/<family> (checked by exact size; nothing is
+        # downloaded). Qwen4's companion GGUF (the PLE n-gram table) goes there too.
         data_dir = data_dir or "/content/strata_data"
         _link_into(have, os.path.join(str(data_dir), "models", str(family)))
     if data_dir:
         args += ["--data-dir", str(data_dir)]
     # Prefer GGUF files already restored from Drive; otherwise Strata downloads into --data-dir.
-    if any(p.endswith(".gguf") for p in have):
+    if not native and any(p.endswith(".gguf") for p in have):
         args += ["--model-path", str(model_path)]
     return args + list(entry.get("extra_args", []))
 
