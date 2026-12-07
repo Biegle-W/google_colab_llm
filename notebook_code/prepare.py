@@ -70,7 +70,7 @@ def build_engine(engine, target, builds_dir, refresh=False, run=install.sh, log=
     if engine == "comfyui":
         return install.ensure_comfyui(builds_dir, pin=comfyui_pin, **kw)
     ensure = {"strata": install.ensure_strata, "maya": install.ensure_maya, "tensorfold": install.ensure_tensorfold,
-              "comfyui": install.ensure_comfyui, "sparsa": install.ensure_sparsa}.get(engine)
+              "tela": install.ensure_tela, "comfyui": install.ensure_comfyui, "sparsa": install.ensure_sparsa}.get(engine)
     if ensure is None:
         raise ValueError(f"unknown engine {engine!r}")
     return ensure(builds_dir, **kw)            # release downloads and git clones onto Drive

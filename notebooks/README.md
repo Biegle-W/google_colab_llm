@@ -14,6 +14,7 @@ OpenAI-compatible API), and keeps the weights and engine builds on Google Drive.
 | **Strata** (`strata/`) | [`flash-next-gyro-s`](l4-rtx4070ti/strata/flash-next-gyro-s.ipynb), [`inkling-2-mini-sq-20`](l4-rtx4070ti/strata/inkling-2-mini-sq-20.ipynb) |
 | **TensorFold** (`tensorfold/`) | [`qwen3.8-27b-exl3-2bpw`](l4-rtx4070ti/tensorfold/qwen3.8-27b-exl3-2bpw.ipynb) |
 | **ComfyUI** (`comfyui/`) | [`qwen-image-2.1-turbo-comfy`](l4-rtx4070ti/comfyui/qwen-image-2.1-turbo-comfy.ipynb), [`flux3-klein-comfy`](l4-rtx4070ti/comfyui/flux3-klein-comfy.ipynb), [`minimax-h3-image-l4-comfy`](l4-rtx4070ti/comfyui/minimax-h3-image-l4-comfy.ipynb), [`minimax-h3-l4-comfy`](l4-rtx4070ti/comfyui/minimax-h3-l4-comfy.ipynb) |
+| **Tela** (`tela/`) | [`tela-minimax-h3-image-int4-l4`](l4-rtx4070ti/tela/tela-minimax-h3-image-int4-l4.ipynb), [`tela-minimax-h3-int4-l4`](l4-rtx4070ti/tela/tela-minimax-h3-int4-l4.ipynb), [`tela-minimax-h3-l4`](l4-rtx4070ti/tela/tela-minimax-h3-l4.ipynb) |
 
 ### A100 80 GB (High-RAM) — `a100/`
 
@@ -37,6 +38,7 @@ OpenAI-compatible API), and keeps the weights and engine builds on Google Drive.
 | **Strata** (`strata/`) | [`deepseek-strata-ist-1.75`](g4-rtx-pro6000/strata/deepseek-strata-ist-1.75.ipynb), [`hy4-flash-sq-128`](g4-rtx-pro6000/strata/hy4-flash-sq-128.ipynb), [`inkling-2-mini-sq-20`](g4-rtx-pro6000/strata/inkling-2-mini-sq-20.ipynb), [`flash-next-strata-iq3-s`](g4-rtx-pro6000/strata/flash-next-strata-iq3-s.ipynb) |
 | **Maya** (`maya/`) | [`glm-maya-s`](g4-rtx-pro6000/maya/glm-maya-s.ipynb), [`hy4-flash-maya-l`](g4-rtx-pro6000/maya/hy4-flash-maya-l.ipynb) |
 | **ComfyUI** (`comfyui/`) | [`qwen-image-2.1-turbo-bf16-comfy`](g4-rtx-pro6000/comfyui/qwen-image-2.1-turbo-bf16-comfy.ipynb), [`qwen-image-2.1-bf16-comfy`](g4-rtx-pro6000/comfyui/qwen-image-2.1-bf16-comfy.ipynb), [`flux3-klein-comfy`](g4-rtx-pro6000/comfyui/flux3-klein-comfy.ipynb), [`minimax-h3-image-g4-comfy`](g4-rtx-pro6000/comfyui/minimax-h3-image-g4-comfy.ipynb), [`wan22-5b-comfy`](g4-rtx-pro6000/comfyui/wan22-5b-comfy.ipynb), [`minimax-h3-g4-comfy`](g4-rtx-pro6000/comfyui/minimax-h3-g4-comfy.ipynb) |
+| **Tela** (`tela/`) | [`tela-minimax-h3-image-g4`](g4-rtx-pro6000/tela/tela-minimax-h3-image-g4.ipynb), [`tela-minimax-h3-g4`](g4-rtx-pro6000/tela/tela-minimax-h3-g4.ipynb), [`tela-minimax-h3-image-nvfp4-g4`](g4-rtx-pro6000/tela/tela-minimax-h3-image-nvfp4-g4.ipynb), [`tela-minimax-h3-nvfp4-g4`](g4-rtx-pro6000/tela/tela-minimax-h3-nvfp4-g4.ipynb) |
 | **HyperQwen** (`hyperqwen/`) | [`hyperqwen-qwen3.8-27b-dflash2`](g4-rtx-pro6000/hyperqwen/hyperqwen-qwen3.8-27b-dflash2.ipynb) |
 | **Basalt** (`basalt/`) | [`basalt-flash-next-nvfp4-dq6k`](g4-rtx-pro6000/basalt/basalt-flash-next-nvfp4-dq6k.ipynb) |
 

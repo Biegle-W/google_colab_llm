@@ -185,6 +185,24 @@ def _model_table(engine):
             "",
             "UI graphs under `notebook_code/workflows/*.ui.json` (custom NvidiaResident nodes are optional).",
         ]
+    if engine == "tela":
+        return [
+            "| Catalog id | Notes |",
+            "|---|---|",
+            "| `tela-minimax-h3-g4` / `tela-minimax-h3-image-g4` | MiniMax H3 video / image on ComfyUI's G4 files "
+            "(INT8 DiT + NVFP4 encoder), for a head-to-head with ComfyUI |",
+            "| `tela-minimax-h3-nvfp4-g4` / `tela-minimax-h3-image-nvfp4-g4` | Tela's calibrated NVFP4 checkpoints "
+            "(G4 only) |",
+            "| `tela-minimax-h3-l4` | MiniMax H3 video on ComfyUI's L4 files (pruned INT8) |",
+            "| `tela-minimax-h3-int4-l4` / `tela-minimax-h3-image-int4-l4` | Tela's calibrated INT4 checkpoints "
+            "(L4 and G4) |",
+            "",
+            "Tela runs only on sm_86 / sm_89 / sm_120 (L4, G4): **not on the A100**. Video: "
+            "`POST /v1/videos/generations` with `prompt`, `size` (e.g. `832x480`) and `seconds` (default 5); the "
+            "MP4 (with audio) comes back as `b64_mp4`.",
+            "",
+            "Official: [sfumato-ai/tela](https://github.com/sfumato-ai/tela) `tela serve --checkpoint … --listen …`.",
+        ]
     if engine == "sparsa":
         return [
             "| Catalog id | Notes |",
@@ -261,7 +279,7 @@ def build_notebook(engine: str, runtime: str | None = None, model: str | None = 
     notebook = model_notebook(runtime, engine, model) if model else INDEX_NOTEBOOK
     rt = RUNTIMES[runtime] if runtime else None
     title = meta["title"]
-    is_image = engine in ("diffusers", "comfyui")
+    is_image = engine in ("diffusers", "comfyui", "tela")
     kind_label = "image" if is_image else "chat"
 
     cells = [
@@ -438,6 +456,7 @@ def build_notebook(engine: str, runtime: str | None = None, model: str | None = 
             "MAYA_ROOT = \"/content/project-maya\"",
             "TENSORFOLD_BIN = \"tensorfold-native\"",
             "COMFYUI_ROOT = \"/content/ComfyUI\"",
+            "TELA_BIN = install.TELA_BIN",
             "SPARSA_ROOT = \"/content/Sparsa\"",
             "HYPERQWEN_ROOT = install.HYPERQWEN_ROOT",
             "NINFER_BIN = install.NINFER_ROOT + \"/apps/ninfer-serve\"",
@@ -467,6 +486,9 @@ def build_notebook(engine: str, runtime: str | None = None, model: str | None = 
             "    COMFYUI_ROOT = install.ensure_comfyui(BUILDS, refresh=REFRESH_WHEELS,  # a model's own release if it needs one",
             "                                          pin=max((p for p in _pins if p), key=install.version_key, default=None))",
             "    print(\"comfyui:\", COMFYUI_ROOT)",
+            f'elif ENGINE == "tela":',
+            "    TELA_BIN = install.ensure_tela(BUILDS, refresh=REFRESH_WHEELS)",
+            "    print(\"tela:\", TELA_BIN)",
             f'elif ENGINE == "sparsa":',
             "    SPARSA_ROOT = install.ensure_sparsa(BUILDS, refresh=REFRESH_WHEELS)",
             "    print(\"sparsa:\", SPARSA_ROOT)",
@@ -570,7 +592,7 @@ def build_notebook(engine: str, runtime: str | None = None, model: str | None = 
             "        \"--local-dir\", str(WS.local_models), \"--log-dir\", str(WS.engine_logs),",
             "        \"--port\", str(PORT), \"--llama-bin\", LLAMA_BIN,",
             "        \"--strata-bin\", STRATA_BIN, \"--maya-root\", MAYA_ROOT,",
-            "        \"--tensorfold-bin\", TENSORFOLD_BIN, \"--comfyui-root\", COMFYUI_ROOT,",
+            "        \"--tensorfold-bin\", TENSORFOLD_BIN, \"--comfyui-root\", COMFYUI_ROOT, \"--tela-bin\", TELA_BIN,",
             "        \"--sparsa-root\", SPARSA_ROOT,",
             "        \"--hyperqwen-root\", HYPERQWEN_ROOT, \"--ninfer-bin\", NINFER_BIN,",
             "        \"--basalt-root\", BASALT_ROOT, \"--strata-nvfp4-root\", STRATA_NVFP4_ROOT,",
@@ -966,6 +988,185 @@ def build_notebook(engine: str, runtime: str | None = None, model: str | None = 
     }
 
 
+BENCH_NOTEBOOK = "tela-vs-comfyui-h3-bench"
+
+
+def bench_notebook(runtime):
+    return f"notebooks/{RUNTIMES[runtime]['folder']}/tela/{BENCH_NOTEBOOK}.ipynb"
+
+
+def build_bench_notebook(runtime: str) -> dict:
+    """One runtime's Tela vs ComfyUI MiniMax H3 benchmark: every model of the plan, back to back, off one
+    download, with each result written to disk and Drive the moment it is measured."""
+    from . import h3_bench
+    rt = RUNTIMES[runtime]
+    rows = h3_bench.PLANS[runtime]
+    notebook = bench_notebook(runtime)
+    boot = json.loads(json.dumps(build_notebook("tela", runtime, rows[0][1])["cells"][1:4]))
+    src = next(c["source"] for c in boot if any(l.startswith("ENGINE   =") for l in c["source"]))
+    i = next(k for k, line in enumerate(src) if line.startswith("ENGINE   ="))
+    src[i] = 'ENGINE   = "tela"  # settings go to settings/settings_tela.json\n'
+    plan_rows = "\n".join(f"| {n} | {ENGINE_META[eng]['title']} | `{mid}` | "
+                          f"{catalog.by_id(catalog.load())[mid].get('kind', 'image')} |"
+                          for n, (eng, mid) in enumerate(rows, 1))
+    cells = [
+        _md([
+            _badge(notebook),
+            "",
+            f"# Tela vs ComfyUI: MiniMax H3 benchmark · {rt['label']}",
+            "",
+            "Runs **every model below on this one runtime, off one download** (they share the same Drive / disk "
+            "folder, so each weight file is fetched once) and measures each the same way: cold start "
+            "(engine start + model load + first image or clip), then the runs after it, with the first output "
+            "kept as the results sample.",
+            "",
+            "| # | Engine | Model | Kind |",
+            "|---|---|---|---|",
+            plan_rows,
+            "",
+            "Each Tela run is compared with the ComfyUI run on **the same files**, so the number is the "
+            "engine's, not the quant's; Tela's own calibrated 4-bit checkpoints are measured next to them.",
+            "",
+            "**Rules this notebook follows** (repo README, \"Read first\"): weights come from Hugging Face "
+            "straight onto this runtime (Drive is the fallback, and is only read, never written); every result "
+            "is written to the runtime's disk **and** to Drive the moment it is measured, so a reclaimed "
+            "runtime loses nothing; cell 5 keeps running for the whole benchmark, so Colab does not reclaim "
+            "the VM; and cell 7 stops everything. **Tela has no kernels for the A100** (sm_80): cell 3 stops "
+            "the notebook if this is not a "
+            f"{'G4' if runtime == 'g4' else 'L4 / Ada'} runtime.",
+            "",
+            f"Runtime → Change runtime type → **{rt['label']}**, then Runtime → Run all.",
+        ]),
+        *boot,
+        _md([
+            "## 3. Check the GPU and pick the plan",
+            "",
+            "Drive is mounted for the results copy and as the weights fallback. Untick `USE_DRIVE` in cell 1 to "
+            "work without it: Hugging Face then has no fallback, and results are kept on this runtime only.",
+        ]),
+        _code([
+            "from notebook_code import catalog, gpu, h3_bench, install",
+            "",
+            "G = gpu.detect()[0]",
+            "HOST = gpu.print_runtime(G)",
+            "RT = h3_bench.runtime_for(G[\"arch\"])   # stops here on an A100: Tela has no sm_80 kernels",
+            f"assert RT == \"{runtime}\", f\"this is the {{RT}} notebook's hardware, not {runtime}\"",
+            "",
+            "# Models left out of this run (e.g. one that failed before, or a gated repo without a token).",
+            "SKIP = \"\"  # @param {type:\"string\"}",
+            "# Only these models (comma-separated); empty runs the whole plan.",
+            "ONLY = \"\"  # @param {type:\"string\"}",
+            "# Where weights come from first: Hugging Face (the repo's rule for test runs) or Drive.",
+            "WEIGHTS = \"huggingface\"  # @param [\"huggingface\", \"drive\"]",
+            "",
+            "ROWS = h3_bench.plan(RT, only=[x.strip() for x in ONLY.split(\",\") if x.strip()],",
+            "                     skip=[x.strip() for x in SKIP.split(\",\") if x.strip()])",
+            "BY = catalog.by_id(catalog.load())",
+            "print(f\"{len(ROWS)} runs on this {RT.upper()}:\")",
+            "for eng, mid in ROWS:",
+            "    e = BY[mid]",
+            "    print(f\"  {eng:8s} {mid:34s} {e.get('kind', 'image'):5s} {e['size_gb']:6.1f} GB\")",
+            "print(\"\\nShared weights folders:\", sorted({BY[m].get('weights_dir') or m for _e, m in ROWS}))",
+        ]),
+        _md([
+            "## 4. Install both engines (before any weights are downloaded)",
+            "",
+            "ComfyUI's wheels and Tela's release are cached on Drive, so a later run restores them.",
+        ]),
+        _code([
+            "BUILDS = str(WS.builds)",
+            "install.ensure_hub_deps(BUILDS, refresh=REFRESH_WHEELS)",
+            "_pins = [BY[m].get(\"comfyui_pin\") for _e, m in ROWS if _e == \"comfyui\"]",
+            "COMFYUI_ROOT = install.ensure_comfyui(BUILDS, refresh=REFRESH_WHEELS,",
+            "                                      pin=max((p for p in _pins if p), key=install.version_key, default=None))",
+            "TELA_BIN = install.ensure_tela(BUILDS, refresh=REFRESH_WHEELS)",
+            "print(\"comfyui:\", COMFYUI_ROOT, \"\\ntela:\", TELA_BIN)",
+            "VERSIONS = {\"comfyui\": install.COMFYUI_PIN, \"tela\": install.TELA_VERSION}",
+            "print(\"versions:\", VERSIONS)",
+            "!{TELA_BIN} doctor || true",
+        ]),
+        _md([
+            "## 5. Run the benchmark (leave this cell running)",
+            "",
+            "One model at a time: the hub is started on it alone, measured, then stopped. Every record is "
+            "printed here and appended to `/content/<rt>_tela_h3_results.jsonl` and (when Drive is mounted) "
+            "`colab_model_server/bench_results/`, with its sample picture / clip beside it. A model that fails "
+            "to load is recorded with the error and the run moves on.",
+        ]),
+        _code([
+            "from notebook_code.store import ModelStore",
+            "from notebook_code import keyfile",
+            "",
+            "# Weights go onto this runtime's disk; the hub reads them in place (COLAB_LLM_NO_DRIVE).",
+            "LOCAL_WEIGHTS = str(WS.local_models.parent / \"bench_weights\")",
+            "HF_STORE = ModelStore(LOCAL_WEIGHTS, str(WS.local_models), token=keyfile.hf_token(DRIVE_DIR))",
+            "DRIVE_STORE = ModelStore(DRIVE_DIR, str(WS.local_models)) if USE_DRIVE else None",
+            "",
+            "BENCH = h3_bench.Bench(RT, {\"drive_dir\": LOCAL_WEIGHTS, \"local_models\": str(WS.local_models),",
+            "                            \"log_dir\": str(WS.engine_logs), \"hub_dir\": HUB_DIR,",
+            "                            \"comfyui_root\": COMFYUI_ROOT, \"tela_bin\": TELA_BIN},",
+            "                       port=PORT if \"PORT\" in dir() else 8000)",
+            "# The hub's own key file lives on Drive; keep the API key where the notebooks expect it.",
+            "keyfile.load_or_create(os.path.join(LOCAL_WEIGHTS, \"access\", \"api_key\"))",
+            "",
+            "from notebook_code import idle_guard",
+            "idle_guard.start(20)   # released 20 min after the last request, cell and GPU / network activity",
+            "",
+            "RECORDS = BENCH.run(ROWS, BY,",
+            "                    lambda e: h3_bench.fetch_weights(e, HF_STORE, DRIVE_STORE, prefer=WEIGHTS),",
+            "                    versions=VERSIONS)",
+            "print(\"\\nBENCHMARK DONE\")",
+        ]),
+        _md([
+            "## 6. Results: table and the rows for `results/results.csv`",
+            "",
+            "Paste the CSV rows into `results/results.csv`, copy the samples from `/content/bench_samples/` (or "
+            "Drive `bench_results/samples/`) into `results/samples/`, then run "
+            "`python3 -m notebook_code.results_table`, the tests, and commit. Do this as results land, not at "
+            "the end.",
+        ]),
+        _code([
+            "print(h3_bench.summary(RECORDS))",
+            "print()",
+            "print(h3_bench.csv_text(RECORDS))",
+            "for r in RECORDS:",
+            "    if r.get(\"error\"):",
+            "        print(f\"--- {r['model']} failed: {r['error']}\")",
+            "        print((r.get(\"hub_log_tail\") or \"\")[-800:])",
+            "print(\"samples:\", sorted(os.listdir(\"/content/bench_samples\")) if os.path.isdir(\"/content/bench_samples\") else [])",
+            "print(\"records:\", BENCH.out)",
+        ]),
+        _md([
+            "## 7. Stop",
+            "",
+            "Then **Runtime → Disconnect and delete runtime**, and check Manage sessions: nothing of this "
+            "notebook should be left running.",
+        ]),
+        _code([
+            "BENCH.stop_hub()",
+            "subprocess.run(\"pkill -TERM -f '[t]ela serve'; pkill -TERM -f '[m]ain.py --listen'\", shell=True)",
+            "if USE_DRIVE:",
+            "    try:",
+            "        from google.colab import drive",
+            "        drive.flush_and_unmount()   # nothing written to Drive is lost",
+            "    except Exception as e:",
+            "        print(\"Drive flush:\", e)",
+            "!nvidia-smi --query-gpu=memory.used --format=csv",
+            "print(\"Stopped. Now Runtime → Disconnect and delete runtime.\")",
+        ]),
+    ]
+    return {
+        "cells": cells,
+        "metadata": {
+            "accelerator": "GPU",
+            "colab": {"provenance": []},
+            "kernelspec": {"name": "python3", "display_name": "Python 3"},
+        },
+        "nbformat": 4,
+        "nbformat_minor": 0,
+    }
+
+
 def build_prepare_notebook() -> dict:
     """CPU-runtime notebook: download a model and build its engine on Drive for a GPU runtime."""
     from . import runtimes
@@ -1156,6 +1357,12 @@ def write_all(root: Path | None = None):
         path = root / model_notebook(rt, eng, model)
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(json.dumps(build_notebook(eng, rt, model), indent=1) + "\n")
+        written.append(path)
+    from . import h3_bench
+    for rt in h3_bench.PLANS:                      # the Tela vs ComfyUI benchmark, one per Tela runtime
+        path = root / bench_notebook(rt)
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(json.dumps(build_bench_notebook(rt), indent=1) + "\n")
         written.append(path)
     # A model dropped from a runtime's list loses its notebook.
     for rt in RUNTIMES:

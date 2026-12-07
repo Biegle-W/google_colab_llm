@@ -117,5 +117,14 @@
     "label": "0.43.0",
     "tested": null,
     "updated": "2026-11-17"
+  },
+  "tela": {
+    "repo": "sfumato-ai/tela",
+    "source": "release",
+    "track": "tag:^v\\d+\\.\\d+\\.\\d+$",
+    "version": "0.5.1",
+    "label": "v0.5.1",
+    "tested": "",
+    "updated": "2026-12-07"
   }
 }

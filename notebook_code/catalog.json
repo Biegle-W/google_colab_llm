@@ -1689,6 +1689,380 @@
     "notes": "33B image DiT distilled to 6 steps (no CFG). INT8 DiT (shared with the A100 build) and the Blackwell NVFP4 text encoder (shared with the G4 video build). Up to 16 MP (4096 px)."
   },
   {
+    "id": "tela-minimax-h3-g4",
+    "name": "MiniMax-H3 INT8 + NVFP4 encoder (Tela video + audio; G4, same files as ComfyUI)",
+    "backend": "tela",
+    "repo": "Comfy-Org/MiniMax-H3",
+    "released": "2026-11-03",
+    "files": [
+      "diffusion_models/minimax_h3_fl2va_int8_convrot.safetensors",
+      "text_encoders/qwen3vl_32b_minimax_h3_nvfp4_awq.safetensors",
+      "vae/minimax_h3_video_vae_int8_convrot.safetensors",
+      "vae/minimax_h3_audio_vae_fp32.safetensors",
+      "loras/minimax_h3_fl2v_turbo_8step_v1.0_comfyui_bf16.safetensors"
+    ],
+    "model_file": "diffusion_models/minimax_h3_fl2va_int8_convrot.safetensors",
+    "size_gb": 55.0,
+    "weights_dir": "comfy-minimax-h3",
+    "contexts": [
+      [
+        60,
+        1344
+      ]
+    ],
+    "kind": "video",
+    "default_steps": 8,
+    "gpu_arch": [
+      "120"
+    ],
+    "experimental": true,
+    "extra_args": [
+      "--quant",
+      "dit=int8",
+      "--quant",
+      "text=nvfp4a8",
+      "--quant",
+      "vae-video-dec=int8",
+      "--spark",
+      "off",
+      "--lora",
+      "minimax_h3_fl2v_turbo_8step_v1.0_comfyui_bf16.safetensors:1.0",
+      "--sampler",
+      "euler",
+      "--cfg",
+      "1.0",
+      "--shift",
+      "6/3",
+      "--knots",
+      "1.0,0.976744,0.947368,0.909091,0.857143,0.782609,0.666667,0.461538,0.0"
+    ],
+    "notes": "Head-to-head with minimax-h3-g4-comfy on the same DiT, encoder and Turbo 8-step LoRA (dense attention, as ComfyUI). Adds Tela's INT8 video VAE (its decoder) next to ComfyUI's FP16 one."
+  },
+  {
+    "id": "tela-minimax-h3-image-g4",
+    "name": "MiniMax-H3-Image pruned INT8 + NVFP4 encoder (Tela; G4, same files as ComfyUI)",
+    "backend": "tela",
+    "repo": "Comfy-Org/MiniMax-H3",
+    "released": "2026-11-03",
+    "files": [
+      "text_encoders/qwen3vl_32b_minimax_h3_nvfp4_awq.safetensors"
+    ],
+    "extra_downloads": [
+      {
+        "repo": "Comfy-Org/MiniMax-H3-Image",
+        "files": [
+          "diffusion_models/minimax_h3_image_pruned_int8_convrot.safetensors",
+          "vae/minimax_h3_image_vae_fp16.safetensors"
+        ],
+        "subdir": ""
+      }
+    ],
+    "model_file": "diffusion_models/minimax_h3_image_pruned_int8_convrot.safetensors",
+    "size_gb": 37.84,
+    "weights_dir": "comfy-minimax-h3",
+    "contexts": [
+      [
+        40,
+        2048
+      ],
+      [
+        70,
+        4096
+      ]
+    ],
+    "kind": "image",
+    "gpu_arch": [
+      "120"
+    ],
+    "experimental": true,
+    "extra_args": [
+      "--quant",
+      "dit=int8",
+      "--quant",
+      "text=nvfp4a8",
+      "--lora",
+      "none",
+      "--image-vae",
+      "auto",
+      "--spark",
+      "off"
+    ],
+    "notes": "Head-to-head with minimax-h3-image-g4-comfy on the same files. Tela's own 6-step schedule for H3-Image."
+  },
+  {
+    "id": "tela-minimax-h3-nvfp4-g4",
+    "name": "MiniMax-H3 FL2VA NVFP4 (Tela video + audio; G4, Tela's fast path)",
+    "backend": "tela",
+    "repo": "Comfy-Org/MiniMax-H3",
+    "released": "2026-12-01",
+    "files": [
+      "text_encoders/qwen3vl_32b_minimax_h3_nvfp4_awq.safetensors",
+      "vae/minimax_h3_video_vae_int8_convrot.safetensors",
+      "vae/minimax_h3_audio_vae_fp32.safetensors",
+      "loras/minimax_h3_fl2v_turbo_8step_v1.0_comfyui_bf16.safetensors"
+    ],
+    "extra_downloads": [
+      {
+        "repo": "sfumato-ai/MiniMax-H3-NVFP4",
+        "files": [
+          "dit/minimax-h3-fl2va-nvfp4.safetensors"
+        ],
+        "subdir": ""
+      }
+    ],
+    "model_file": "dit/minimax-h3-fl2va-nvfp4.safetensors",
+    "size_gb": 34.0,
+    "weights_dir": "comfy-minimax-h3",
+    "contexts": [
+      [
+        40,
+        1344
+      ]
+    ],
+    "kind": "video",
+    "default_steps": 8,
+    "gpu_arch": [
+      "120"
+    ],
+    "experimental": true,
+    "extra_args": [
+      "--quant",
+      "dit=nvfp4",
+      "--quant",
+      "text=nvfp4a8",
+      "--quant",
+      "vae-video-dec=int8",
+      "--spark",
+      "on",
+      "--lora",
+      "minimax_h3_fl2v_turbo_8step_v1.0_comfyui_bf16.safetensors:1.0:branch",
+      "--sampler",
+      "euler",
+      "--cfg",
+      "1.0",
+      "--shift",
+      "6/3",
+      "--knots",
+      "1.0,0.976744,0.947368,0.909091,0.857143,0.782609,0.666667,0.461538,0.0"
+    ],
+    "notes": "Sfumato's calibrated 12.8 GB NVFP4 FL2VA (Blackwell only) with the same Turbo 8-step LoRA as a runtime branch and Spark sparse attention: Tela's own fastest setup. Shares the encoder, VAEs and LoRA with the ComfyUI G4 set."
+  },
+  {
+    "id": "tela-minimax-h3-image-nvfp4-g4",
+    "name": "MiniMax-H3-Image NVFP4 (Tela; G4, Tela's fast path)",
+    "backend": "tela",
+    "repo": "Comfy-Org/MiniMax-H3",
+    "released": "2026-12-01",
+    "files": [
+      "text_encoders/qwen3vl_32b_minimax_h3_nvfp4_awq.safetensors"
+    ],
+    "extra_downloads": [
+      {
+        "repo": "Comfy-Org/MiniMax-H3-Image",
+        "files": [
+          "vae/minimax_h3_image_vae_fp16.safetensors"
+        ],
+        "subdir": ""
+      },
+      {
+        "repo": "sfumato-ai/MiniMax-H3-NVFP4",
+        "files": [
+          "dit/minimax-h3-image-nvfp4.safetensors"
+        ],
+        "subdir": ""
+      }
+    ],
+    "model_file": "dit/minimax-h3-image-nvfp4.safetensors",
+    "size_gb": 29.7,
+    "weights_dir": "comfy-minimax-h3",
+    "contexts": [
+      [
+        40,
+        2048
+      ],
+      [
+        70,
+        4096
+      ]
+    ],
+    "kind": "image",
+    "gpu_arch": [
+      "120"
+    ],
+    "experimental": true,
+    "extra_args": [
+      "--quant",
+      "dit=nvfp4",
+      "--quant",
+      "text=nvfp4a8",
+      "--lora",
+      "none",
+      "--image-vae",
+      "auto"
+    ],
+    "notes": "Sfumato's calibrated 12.8 GB NVFP4 H3-Image (Blackwell only). Shares the encoder and image VAE with the ComfyUI G4 set."
+  },
+  {
+    "id": "tela-minimax-h3-l4",
+    "name": "MiniMax-H3 pruned INT8 (Tela video + audio; L4, same files as ComfyUI)",
+    "backend": "tela",
+    "repo": "Comfy-Org/MiniMax-H3",
+    "released": "2026-11-03",
+    "files": [
+      "diffusion_models/minimax_h3_fl2va_pruned_int8_convrot.safetensors",
+      "text_encoders/qwen3vl_32b_minimax_h3_int8_convrot.safetensors",
+      "vae/minimax_h3_video_vae_int8_convrot.safetensors",
+      "vae/minimax_h3_audio_vae_fp32.safetensors",
+      "loras/minimax_h3_fl2v_turbo_8step_v1.0_comfyui_bf16.safetensors"
+    ],
+    "model_file": "diffusion_models/minimax_h3_fl2va_pruned_int8_convrot.safetensors",
+    "size_gb": 53.5,
+    "weights_dir": "comfy-minimax-h3",
+    "contexts": [
+      [
+        22,
+        832
+      ]
+    ],
+    "kind": "video",
+    "default_steps": 8,
+    "gpu_arch": [
+      "86",
+      "89",
+      "120"
+    ],
+    "offload": true,
+    "experimental": true,
+    "extra_args": [
+      "--quant",
+      "dit=int8",
+      "--quant",
+      "text=int8",
+      "--quant",
+      "vae-video-dec=int8",
+      "--spark",
+      "off",
+      "--lora",
+      "minimax_h3_fl2v_turbo_8step_v1.0_comfyui_bf16.safetensors:1.0",
+      "--sampler",
+      "euler",
+      "--cfg",
+      "1.0",
+      "--shift",
+      "6/3",
+      "--knots",
+      "1.0,0.976744,0.947368,0.909091,0.857143,0.782609,0.666667,0.461538,0.0"
+    ],
+    "notes": "Head-to-head with minimax-h3-l4-comfy on the same files. Tela streams what does not fit in 24 GB from pinned RAM."
+  },
+  {
+    "id": "tela-minimax-h3-int4-l4",
+    "name": "MiniMax-H3 FL2VA INT4 W4A8 (Tela video + audio; L4, Tela's fast path)",
+    "backend": "tela",
+    "repo": "sfumato-ai/MiniMax-H3-INT4",
+    "released": "2026-11-30",
+    "files": [
+      "dit/minimax-h3-fl2va-int4.safetensors",
+      "text_encoders/qwen3vl_32b_minimax_h3_int4.safetensors"
+    ],
+    "extra_downloads": [
+      {
+        "repo": "Comfy-Org/MiniMax-H3",
+        "files": [
+          "vae/minimax_h3_video_vae_int8_convrot.safetensors",
+          "vae/minimax_h3_audio_vae_fp32.safetensors",
+          "loras/minimax_h3_fl2v_turbo_8step_v1.0_comfyui_bf16.safetensors"
+        ],
+        "subdir": ""
+      }
+    ],
+    "model_file": "dit/minimax-h3-fl2va-int4.safetensors",
+    "size_gb": 31.9,
+    "weights_dir": "tela-minimax-h3-int4",
+    "contexts": [
+      [
+        22,
+        832
+      ]
+    ],
+    "kind": "video",
+    "default_steps": 8,
+    "gpu_arch": [
+      "86",
+      "89",
+      "120"
+    ],
+    "experimental": true,
+    "extra_args": [
+      "--quant",
+      "dit=w4a8",
+      "--quant",
+      "text=w4a8",
+      "--quant",
+      "vae-video-dec=int8",
+      "--spark",
+      "on",
+      "--lora",
+      "minimax_h3_fl2v_turbo_8step_v1.0_comfyui_bf16.safetensors:1.0:branch",
+      "--sampler",
+      "euler",
+      "--cfg",
+      "1.0",
+      "--shift",
+      "6/3",
+      "--knots",
+      "1.0,0.976744,0.947368,0.909091,0.857143,0.782609,0.666667,0.461538,0.0"
+    ],
+    "notes": "Sfumato's calibrated 11.8 GB INT4 FL2VA and 14.7 GB INT4 encoder, the setup Tela is built for on 24 GB cards, with the Turbo 8-step LoRA as a runtime branch."
+  },
+  {
+    "id": "tela-minimax-h3-image-int4-l4",
+    "name": "MiniMax-H3-Image INT4 W4A8 (Tela; L4, Tela's fast path)",
+    "backend": "tela",
+    "repo": "sfumato-ai/MiniMax-H3-INT4",
+    "released": "2026-11-30",
+    "files": [
+      "dit/minimax-h3-image-int4.safetensors",
+      "text_encoders/qwen3vl_32b_minimax_h3_int4.safetensors"
+    ],
+    "extra_downloads": [
+      {
+        "repo": "Comfy-Org/MiniMax-H3-Image",
+        "files": [
+          "vae/minimax_h3_image_vae_fp16.safetensors"
+        ],
+        "subdir": ""
+      }
+    ],
+    "model_file": "dit/minimax-h3-image-int4.safetensors",
+    "size_gb": 27.6,
+    "weights_dir": "tela-minimax-h3-int4",
+    "contexts": [
+      [
+        22,
+        2048
+      ]
+    ],
+    "kind": "image",
+    "gpu_arch": [
+      "86",
+      "89",
+      "120"
+    ],
+    "experimental": true,
+    "extra_args": [
+      "--quant",
+      "dit=w4a8",
+      "--quant",
+      "text=w4a8",
+      "--lora",
+      "none",
+      "--image-vae",
+      "auto"
+    ],
+    "notes": "Sfumato's calibrated INT4 H3-Image; 13.1 GiB peak VRAM per Tela's README. ComfyUI's L4 image file (pruned W4A8) is a different format, so this is not a same-files comparison."
+  },
+  {
     "id": "flash-next-gyro-s",
     "name": "Qwen3.8-Flash-Next Gyro-S (Strata)",
     "backend": "strata",

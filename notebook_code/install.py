@@ -436,6 +436,29 @@ def ensure_tensorfold(builds_dir, refresh=False, run=sh, log=print):
     return local_tree(name, builds_dir, ready, build, refresh, run, log, "TensorFold")
 
 
+TELA_VERSION = pin("tela")
+TELA_URL = f"https://github.com/sfumato-ai/tela/releases/download/v{TELA_VERSION}/tela-linux-x86_64.tar.gz"
+TELA_BIN = f"/content/tela-{TELA_VERSION}/bin/tela"
+
+
+def ensure_tela(builds_dir, refresh=False, run=sh, log=print):
+    """Tela's prebuilt linux-x86_64 release (one C++/CUDA binary for MiniMax H3; sm_86 / sm_89 / sm_120 only, so
+    L4 and G4 but not the A100) in /content/tela-<version>. Returns bin/tela. It bundles its CUDA runtime and
+    cuBLASLt; it calls the system ffmpeg / ffprobe for MP4s (Colab has both)."""
+    name = f"tela-{TELA_VERSION}"
+
+    def ready(root):
+        exe = os.path.join(root, "bin", "tela")
+        return exe if os.path.isfile(exe) and os.access(exe, os.X_OK) else None
+
+    def build(root):
+        log(f"Downloading Tela {TELA_VERSION} (official linux-x86_64 release, ~0.6 GB)...")
+        run(f"curl -fsSL {TELA_URL} -o /tmp/tela.tar.gz && tar -xzf /tmp/tela.tar.gz -C {root} && rm -f /tmp/tela.tar.gz")
+        run("command -v ffmpeg >/dev/null && command -v ffprobe >/dev/null || "
+            "(apt-get -qq update && apt-get -qq install -y ffmpeg)")
+    return local_tree(name, builds_dir, ready, build, refresh, run, log, "Tela")
+
+
 def version_key(tag):
     """Sort key of a release tag like v0.45.4."""
     return tuple(int(x) for x in re.findall(r"\d+", tag))
