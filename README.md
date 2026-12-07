@@ -87,30 +87,47 @@ Measured with the notebooks' hub on real Colab runtimes, one request at a time; 
 
 | Engine | Model notebook | Prefill | Time to first token | Decode | Cold start |
 |---|---|---|---|---|---|
+| llama.cpp | `inkling-2-mini-iq4` | 567 tok/s | 6.36 s | 34 tok/s | 72 s |
 | llama.cpp | `qwen4-35b-a3b-q4` | 2,330 tok/s | next run | 46 tok/s | 1.6 min |
 | SGLang | `qwen3.8-27b-w4a16-sglang` | next run | next run | 16 tok/s | 4.5 min |
+| SGLang | `qwen3.8-27b-w4a16-sglang` | 297 tok/s | 10.88 s | 16 tok/s | 14.8 min |
 | Strata | `flash-next-gyro-s` | next run | next run | 68 tok/s | 24.3 min |
+| Strata | `flash-next-gyro-s` | 324 tok/s | 10.02 s | 38 tok/s | 14.8 min |
+| Strata | `inkling-2-mini-sq-20` | 1,103 tok/s | 3.27 s | 36 tok/s | 3 min |
 | TensorFold | `qwen3.8-27b-exl3-2bpw` | next run | next run | 83 tok/s | 7.5 min |
+| TensorFold | `qwen3.8-27b-exl3-2bpw` | 366 tok/s | 9.18 s | 43 tok/s | 1.7 min |
 
 | Engine | Model notebook | Per image / 5 s clip (after the first) | Cold start | Sample |
 |---|---|---|---|---|
 | ComfyUI | `flux3-klein-comfy` | 8 s per image | 3.5 min | not saved |
+| ComfyUI | `minimax-h3-image-l4-comfy` | 9 s per image | 2.9 min | not saved |
 | ComfyUI | `minimax-h3-l4-comfy` | 124 s per clip | not recorded | [l4_minimax-h3-l4-comfy.mp4](results/samples/l4_minimax-h3-l4-comfy.mp4) |
+| ComfyUI | `minimax-h3-l4-comfy` | 118 s per clip | 8.7 min | [l4_minimax-h3-l4-comfy.mp4](results/samples/l4_minimax-h3-l4-comfy.mp4) |
 | ComfyUI | `qwen-image-2.1-turbo-comfy` | 8 s per image | not recorded | <a href="results/samples/l4_qwen-image-2.1-turbo-comfy.jpg"><img src="results/samples/l4_qwen-image-2.1-turbo-comfy.jpg" width="160"></a> |
+| ComfyUI | `qwen-image-2.1-turbo-comfy` | 9 s per image | 1.7 min | <a href="results/samples/l4_qwen-image-2.1-turbo-comfy.jpg"><img src="results/samples/l4_qwen-image-2.1-turbo-comfy.jpg" width="160"></a> |
 | Diffusers | `qwen-image-2.1-nf4` | 37 s per image | 12.7 min | not saved |
+| Diffusers | `qwen-image-2.1-nf4` | 35 s per image | 6.7 min | not saved |
 | Diffusers | `sdxl-base` | 17 s per image | 6.1 min | not saved |
+| Diffusers | `sdxl-base` | 18 s per image | 2.4 min | not saved |
 | Diffusers | `sdxl-turbo` | 3 s per image | 7.4 min | not saved |
+| Diffusers | `sdxl-turbo` | 3 s per image | 2.2 min | not saved |
 
 ### A100 80 GB (High-RAM)
 
 | Engine | Model notebook | Prefill | Time to first token | Decode | Cold start |
 |---|---|---|---|---|---|
 | llama.cpp | `inkling-2-mini-q8` | 1,899 tok/s | 1.85 s | 61 tok/s | 16 s |
+| llama.cpp | `inkling-2-mini-q8` | 1,028 tok/s | 3.54 s | 40 tok/s | 5.2 min |
 | llama.cpp | `qwen4-35b-a3b-q8` | 3,413 tok/s | 4.74 s | 69 tok/s | 17 s |
+| Maya | `hy4-flash-maya-l` | 51 tok/s | 63.42 s | 16 tok/s | 27 min |
 | SGLang | `qwen3.8-27b-w4a16-sglang` | 2,018 tok/s | 1.76 s | 74 tok/s | 17.6 min |
 | Strata | `flash-next-strata-iq3-s` | next run | next run | 167 tok/s | 29.6 min |
+| Strata | `flash-next-strata-iq3-s` | 2,611 tok/s | 1.26 s | 156 tok/s | 3.4 min |
+| Strata | `hy4-flash-sq-128` | 94 tok/s | 31.18 s | 2 tok/s | 17.4 min |
 | Strata | `inkling-2-mini-sq-20` | 3,430 tok/s | 1.03 s | 81 tok/s | 1.6 min |
+| Strata | `inkling-2-mini-sq-20` | 3,094 tok/s | 1.13 s | 77 tok/s | 7.1 min |
 | TensorFold | `qwen3.8-27b-exl3-2bpw` | next run | next run | 144 tok/s | 5.9 min |
+| TensorFold | `qwen3.8-27b-exl3-2bpw` | 592 tok/s | 5.53 s | 71 tok/s | 3.7 min |
 
 | Engine | Model notebook | Per image / 5 s clip (after the first) | Cold start | Sample |
 |---|---|---|---|---|
@@ -386,3 +403,8 @@ Newest last. Every session adds a dated entry when it finishes something.
   then L4, and the notebook stops itself on an A100. Two things to settle on the first GPU run: whether
   `tela serve` starts on Colab at all (`tela doctor` runs in cell 4, before the download), and whether it
   accepts ComfyUI's Turbo LoRA file name (upstream names a `_768p_` variant).
+- 2026-12-07 (cloud): branch sweep. Every open PR is merged or closed. Three fixes from `claude/project-thread-c6w255`
+  that never reached main are now on it: `store.save_to_drive` never removes a Drive model folder (after a hand-made
+  local symlink sent `basalt-flash-next-nvfp4-dq6k` to Drive Trash on 2026-12-06), Maya gets a drafting mode the current
+  release accepts, and Tailscale / cloudflared run from a local copy instead of from Drive. The 2026-11-26 A100 and L4
+  retest rows were missing from `results/results.csv` and are back. All other `claude/*` branches are fully merged.

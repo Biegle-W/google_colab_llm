@@ -352,8 +352,10 @@ class ModelStore:
         local, drive = self.local_path(entry), self.drive_path(entry)
         if entry_complete(drive, entry) or not entry_complete(local, entry):
             return
-        if drive.exists() and weights_dir(entry) == entry["id"]:
-            shutil.rmtree(drive)                           # never a shared folder: other models live there too
+        if any(p.is_symlink() for p in local.rglob("*")):
+            return                                         # local files point into Drive: nothing to save
+        # Never remove the Drive folder: a marker that reads empty through a broken mount once sent a complete
+        # 132 GB model there to the Trash (2026-12-06). _copy_tree overwrites what differs and keeps the rest.
         self._copy_tree(entry, local, drive, "saving to Drive")
 
     def _drive_copy_async(self, entry):

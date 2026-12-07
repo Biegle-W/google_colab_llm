@@ -52,3 +52,20 @@ g4,NInfer,ninfer-qwen3.8-flash-next,chat,13126,0.25,3203,175.1,143,,,2026-12-05
 g4,Strata NVFP4,strata-nvfp4-flash-next-gptq,chat,611,6.06,3243,96.9,425,,,2026-12-05
 l4,llama.cpp,qwen4-35b-a3b-q4,chat,2330,,3203,45.7,98,,,2026-12-05
 g4,Maya,hy4-flash-maya-l,chat,66,65.7,2996,16.1,,,,2026-12-05
+a100,Strata,inkling-2-mini-sq-20,chat,3094,1.13,3503,77,425,,,2026-11-26
+a100,llama.cpp,inkling-2-mini-q8,chat,1028,3.54,3640,40,315,,,2026-11-26
+a100,TensorFold,qwen3.8-27b-exl3-2bpw,chat,592,5.53,3276,71,224,,,2026-11-26
+a100,Maya,hy4-flash-maya-l,chat,51,63.42,3223,16,1620,,,2026-11-26
+a100,Strata,hy4-flash-sq-128,chat,94,31.18,2943,2,1044,,,2026-11-26
+a100,Strata,flash-next-strata-iq3-s,chat,2611,1.26,3297,156,202,,,2026-11-26
+l4,TensorFold,qwen3.8-27b-exl3-2bpw,chat,366,9.18,3361,43,101,,,2026-11-26
+l4,Strata,flash-next-gyro-s,chat,324,10.02,3247,38,886,,,2026-11-26
+l4,Strata,inkling-2-mini-sq-20,chat,1103,3.27,3607,36,177,,,2026-11-26
+l4,llama.cpp,inkling-2-mini-iq4,chat,567,6.36,3606,34,72,,,2026-11-26
+l4,SGLang,qwen3.8-27b-w4a16-sglang,chat,297,10.88,3228,16,889,,,2026-11-26
+l4,ComfyUI,qwen-image-2.1-turbo-comfy,image,,,,,104,9,samples/l4_qwen-image-2.1-turbo-comfy.jpg,2026-11-26
+l4,ComfyUI,minimax-h3-image-l4-comfy,image,,,,,172,9,,2026-11-26
+l4,ComfyUI,minimax-h3-l4-comfy,video,,,,,519,118,samples/l4_minimax-h3-l4-comfy.mp4,2026-11-26
+l4,Diffusers,qwen-image-2.1-nf4,image,,,,,401,35,,2026-11-26
+l4,Diffusers,sdxl-base,image,,,,,145,18,,2026-11-26
+l4,Diffusers,sdxl-turbo,image,,,,,131,3,,2026-11-26
