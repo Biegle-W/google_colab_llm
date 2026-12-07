@@ -25,6 +25,7 @@ def parse(argv=None):
     s.add_argument("--maya-models", default=None, help="Maya --models-dir (default: /content/maya_models)")
     s.add_argument("--tensorfold-bin", default=None, help="tensorfold-native binary (from ensure_tensorfold)")
     s.add_argument("--comfyui-root", default=None, help="ComfyUI checkout (from ensure_comfyui)")
+    s.add_argument("--tela-bin", default=None, help="tela binary (from ensure_tela)")
     s.add_argument("--sparsa-root", default=None, help="Sparsa checkout (from ensure_sparsa)")
     s.add_argument("--hyperqwen-root", default=None, help="HyperQwen checkout with patched venv (from ensure_hyperqwen)")
     s.add_argument("--ninfer-bin", default=None, help="ninfer-serve binary (from ensure_ninfer)")
@@ -129,6 +130,7 @@ def main(argv=None):
         "tensorfold": a.tensorfold_bin or os.path.join(
             "/content", f"tensorfold-{install.TENSORFOLD_VERSION}", "bin", "tensorfold-native"),
         "comfyui": a.comfyui_root or "/content/ComfyUI",
+        "tela": a.tela_bin or install.TELA_BIN,
         "sparsa": a.sparsa_root or "/content/Sparsa",
         "hyperqwen": a.hyperqwen_root or "/content/HyperQwen",
         "ninfer": a.ninfer_bin or "/content/ninfer/apps/ninfer-serve",

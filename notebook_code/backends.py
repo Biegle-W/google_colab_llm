@@ -15,7 +15,7 @@ import urllib.request
 
 PORTS = {
     "llama": 30080, "vllm": 30010, "sglang": 30020, "diffusers": 30090,
-    "strata": 30050, "maya": 30060, "tensorfold": 30070, "comfyui": 30095,
+    "strata": 30050, "maya": 30060, "tensorfold": 30070, "comfyui": 30095, "tela": 30097,
     "sparsa": 30065, "hyperqwen": 30030, "ninfer": 30040, "basalt": 30045, "strata_nvfp4": 30055,
 }
 READY_TIMEOUT = 1800
@@ -41,7 +41,7 @@ def start_copy_seconds(entry):
     return 0
 CHAT_BACKENDS = ("llama", "vllm", "sglang", "strata", "maya", "tensorfold", "sparsa", "hyperqwen", "ninfer",
                  "basalt", "strata_nvfp4")
-IMAGE_BACKENDS = ("diffusers", "comfyui")
+IMAGE_BACKENDS = ("diffusers", "comfyui", "tela")
 # Engines that advertise their own model names; readiness = OpenAI /v1/models answers.
 ALIAS_READY_BACKENDS = ("strata", "maya", "sparsa", "strata_nvfp4")
 # `strata launch` starts the server in the background, prints "Strata is serving." and exits 0, so its own
@@ -269,6 +269,20 @@ def comfyui_command(entry, model_path, max_edge, comfy_root, python=None, port=N
     return args + list(entry.get("extra_args", []))
 
 
+def tela_command(entry, model_path, max_edge, tela_bin, python=None, port=None):
+    """OpenAI-compatible wrapper around `tela serve` (one DiT checkpoint per entry: image or video)."""
+    args = [python or sys.executable, "-m", "notebook_code.tela_server",
+            "--tela-bin", str(tela_bin),
+            "--model-path", str(model_path), "--model-id", entry["id"],
+            "--checkpoint", entry["model_file"],
+            "--port", str(port or PORTS["tela"]),
+            "--max-edge", str(max_edge),
+            "--kind", "video" if entry.get("kind") == "video" else "image"]
+    if entry.get("default_steps"):
+        args += ["--steps", str(entry["default_steps"])]
+    return args + list(entry.get("extra_args", []))
+
+
 def sparsa_command(entry, model_path, ctx, sparsa_root, python=None, port=None):
     """Sparsa MiniMax-M3.1-Flash serve (official python sparsa.py serve)."""
     script = os.path.join(str(sparsa_root), "sparsa.py")
@@ -359,6 +373,9 @@ def command(entry, model_path, ctx, bins, port=None):
         return comfyui_command(entry, model_path, ctx,
                                bins.get("comfyui", "/content/ComfyUI"),
                                bins.get("python"), port)
+    if entry["backend"] == "tela":
+        return tela_command(entry, model_path, ctx, bins.get("tela", "/content/tela/bin/tela"),
+                            bins.get("python"), port)
     if entry["backend"] == "sparsa":
         return sparsa_command(entry, model_path, ctx,
                               bins.get("sparsa", "/content/Sparsa"),
@@ -403,7 +420,7 @@ def env_for(entry, bins=None):
     if entry["backend"] in ("vllm", "sglang"):
         env.setdefault("VLLM_ENGINE_READY_TIMEOUT_S", str(READY_TIMEOUT))
         env["HF_HUB_OFFLINE"] = "1"                      # serve the local copy; never re-download
-    if entry["backend"] in ("diffusers", "comfyui"):
+    if entry["backend"] in ("diffusers", "comfyui", "tela"):
         env["HF_HUB_OFFLINE"] = "1"
         env.setdefault("TRANSFORMERS_OFFLINE", "1")
     if entry["backend"] == "tensorfold":

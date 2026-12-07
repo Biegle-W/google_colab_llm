@@ -5,7 +5,7 @@ plus official Strata / Project Maya / TensorFold / Sparsa / ComfyUI docs and Col
 """
 from . import catalog
 
-ENGINES = ("llama", "vllm", "sglang", "diffusers", "strata", "maya", "tensorfold", "comfyui", "sparsa",
+ENGINES = ("llama", "vllm", "sglang", "diffusers", "strata", "maya", "tensorfold", "comfyui", "tela", "sparsa",
            "hyperqwen", "ninfer", "basalt", "strata_nvfp4")
 
 # Preferred catalog ids per engine × GPU band (best-first).
@@ -76,6 +76,16 @@ _ENGINE_PREFETCH = {
                     "minimax-h3-image-comfy", "wan22-5b-comfy", "minimax-h3-comfy"],
         "g4": ["qwen-image-2.1-turbo-bf16-comfy", "qwen-image-2.1-bf16-comfy", "flux3-klein-comfy",
                "minimax-h3-image-g4-comfy", "wan22-5b-comfy", "minimax-h3-g4-comfy"],
+    },
+    # Tela: MiniMax H3 only; its kernels are sm_86 / sm_89 / sm_120, so no A100 (sm_80). Each runtime gets the
+    # same files as its ComfyUI H3 notebooks (head-to-head) plus Tela's own calibrated 4-bit checkpoints.
+    "tela": {
+        "t4": [],
+        "l4": ["tela-minimax-h3-image-int4-l4", "tela-minimax-h3-int4-l4", "tela-minimax-h3-l4"],
+        "a100_40": [],
+        "a100_80": [],
+        "g4": ["tela-minimax-h3-image-g4", "tela-minimax-h3-g4", "tela-minimax-h3-image-nvfp4-g4",
+               "tela-minimax-h3-nvfp4-g4"],
     },
     "sparsa": {
         "t4": [],
@@ -201,6 +211,10 @@ _ENGINE_NOTES = {
         "a100_80": ["A100 80 GB: image + Wan video prefetch; MiniMax-H3 needs G4 disk."],
         "g4": ["G4: full Comfy set including MiniMax-H3 prefetch; video OpenAI route is 501 (use UI)."],
     },
+    "tela": {**{b: ["Tela's kernels are sm_86 / sm_89 / sm_120 only: use the L4 or G4 runtime."]
+                for b in ("t4", "a100_40", "a100_80")},
+             "l4": ["L4: MiniMax H3 image + video with Tela's INT4 checkpoints, or ComfyUI's pruned INT8 files."],
+             "g4": ["G4: MiniMax H3 image + video on ComfyUI's files, or Tela's NVFP4 checkpoints."]},
     "sparsa": {
         "t4": ["T4: MiniMax-M3.1-Flash via Sparsa needs high-RAM A100/G4-class hosts."],
         "l4": ["L4: Sparsa MiniMax packs need ~100 GB+ combined memory — use A100 80 / G4."],
@@ -278,6 +292,11 @@ ENGINE_META = {
         "title": "ComfyUI",
         "kind": "image",
         "summary": "Qwen-Image-2.1 Turbo, FLUX.3 Klein, Wan 2.2 / MiniMax-H3 video prefetch",
+    },
+    "tela": {
+        "title": "Tela",
+        "kind": "image",
+        "summary": "MiniMax H3 video + audio and H3-Image on sfumato-ai/tela (C++/CUDA; L4 and G4 only)",
     },
     "sparsa": {
         "title": "Sparsa",
@@ -377,12 +396,12 @@ def for_gpu(vram_gb, entries=None):
                 seen.add(mid)
                 prefetch.append(mid)
     engines = [p["engine"] for p in plans if p["prefetch"] or p["band"] != "t4"
-               or p["engine"] in ("diffusers", "comfyui")]
+               or p["engine"] in ("diffusers", "comfyui", "tela")]
     if not engines:
         engines = ["diffusers"]
     notes = []
     for plan in plans:
-        if plan["prefetch"] or plan["engine"] in ("diffusers", "comfyui"):
+        if plan["prefetch"] or plan["engine"] in ("diffusers", "comfyui", "tela"):
             notes.append(f"[{plan['engine']}] " + plan["notes"][0])
     return {
         "band": band(vram_gb),

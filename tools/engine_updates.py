@@ -37,6 +37,7 @@ ENGINES = {
     "comfyui": {"store": "tag", "checks": ["nodes"]},
     "tensorfold": {"store": "bare", "checks": ["assets", "flags"],
                    "assets": ["tensorfold-{bare}-linux-x86_64.tar.gz"]},
+    "tela": {"store": "bare", "checks": ["assets"], "assets": ["tela-linux-x86_64.tar.gz"]},
     "hyperqwen": {"store": "sha", "checks": ["flags"]},
     "ninfer": {"store": "sha", "checks": ["flags"]},
     "basalt": {"store": "sha", "checks": ["flags"]},

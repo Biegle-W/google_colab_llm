@@ -25,7 +25,7 @@ engine and serves only that model. Settings: `settings/settings_<engine>.json`.
 | **Sage-A1.5 / Ornith-1.5** | llama.cpp Q4 / vLLM FP8 (Sage) | — | Ornith needs G4-class VRAM |
 | **Qwen-Image-2.1** | **ComfyUI**: Turbo INT8 + INT8 encoder (L4); Turbo / base BF16 (A100, G4) | Diffusers NF4 / BF16 | — |
 | **FLUX.3 Klein / Wan 2.2** | **ComfyUI** | — | Diffusers hub (not catalogued) |
-| **MiniMax-H3** | **ComfyUI** (`/v1/videos/generations`): pruned INT8 (L4), INT8 + INT8 encoder (A100), INT8 + NVFP4 encoder (G4); Turbo 8-step LoRA | — | Diffusers (no H3 pipeline) |
+| **MiniMax-H3** | **ComfyUI** (`/v1/videos/generations`): pruned INT8 (L4), INT8 + INT8 encoder (A100), INT8 + NVFP4 encoder (G4); Turbo 8-step LoRA | **Tela** on the same files (L4 / G4 only), to be measured against ComfyUI | Diffusers (no H3 pipeline); Tela on the A100 (no sm_80 kernels) |
 
 ### Qwen4-35B-A3B: community results (lcz.me forum roundup, 2026-12-04..06)
 
@@ -51,6 +51,20 @@ A roundup of 38+ user posts (numbers not strictly comparable: quant, context, MT
 - Workstation workflows: Qwen-Image-2.1 Turbo, FLUX.3 Klein, Wan 2.2, LTX-2.3 (UI JSON under `workflows/`).
 - Colab path: stock ComfyUI + OpenAI wrapper (`comfyui_server`) using `*.api.json` loader graphs.
 - Custom `NvidiaResident*` nodes stay optional (workstation dual-GPU); Colab uses stock loaders.
+
+### Tela ([sfumato-ai/tela](https://github.com/sfumato-ai/tela))
+- MiniMax H3 only: FL2VA / Ref2VA video + audio, and H3-Image stills. One C++/CUDA binary, no Python.
+- GPUs: `sm_86` / `sm_89` / `sm_120` (L4, G4). **No A100**: `sm_80` has no kernels, and `tela` says so and exits.
+- Install: the official `tela-linux-x86_64.tar.gz` release (~0.6 GB, bundles libcudart 12 and cuBLASLt; needs
+  glibc 2.35, a CUDA 12.8+ driver and the system `ffmpeg` / `ffprobe`), cached on Drive like TensorFold's.
+- Weights: it reads ComfyUI's folders (`--models <dir>` → `diffusion_models/`, `text_encoders/`, `vae/`,
+  `loras/`), so the Comfy-Org H3 files our ComfyUI notebooks download serve both engines; it needs the INT8
+  convrot video VAE (its own decoder). Its calibrated 4-bit checkpoints are `sfumato-ai/MiniMax-H3-{INT4,NVFP4}`.
+- Serve: `tela serve --models DIR --checkpoint FILE --listen 127.0.0.1:P` with the render flags as `--key value`
+  (`--quant dit=…`, `--lora …`, `--sampler`, `--knots`, `--spark`). Its API is `/v1/images/generations` (sync)
+  and `/v1/videos` (async: POST, poll, GET `/content`); `notebook_code/tela_server.py` puts the hub's
+  `/v1/videos/generations` in front of it.
+- License: Sfumato Source-Available Community License v1.0 (free for personal, academic and small-org use).
 
 ### Sparsa ([LyJonathan/Sparsa](https://github.com/LyJonathan/Sparsa))
 - MiniMax-M3.1-Flash only. Not stock llama.cpp.
@@ -137,6 +151,7 @@ request can turn it on with `chat_template_kwargs: {"enable_thinking": true}`.
 | `qwen3.8-27b-exl3-2bpw` | **TensorFold** | Mia EXL3 + DFlash2 |
 | `qwen-image-2.1-turbo-comfy` (L4), `qwen-image-2.1-turbo-bf16-comfy`, `qwen-image-2.1-bf16-comfy` (A100 / G4), `flux3-klein-comfy` | **ComfyUI** | API images |
 | `minimax-h3-l4-comfy`, `minimax-h3-comfy` (A100), `minimax-h3-g4-comfy` | **ComfyUI** | API video + audio |
+| `tela-minimax-h3-*` (L4 / G4) | **Tela** | MiniMax H3 video + audio and stills, same files as ComfyUI |
 | `wan22-5b-comfy` | **ComfyUI** | Video prefetch (UI workflow) |
 | `minimax-m3.1-flash-iq2-*` | **Sparsa** | MiniMax-M3.1-Flash |
 | `hyperqwen-qwen3.8-27b-{mtp,dflash2,batch}` | **HyperQwen** | Qwen3.8-27B single-user / batch |

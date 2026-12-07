@@ -1,4 +1,6 @@
+import base64
 import glob
+import io
 import json
 import os
 import shutil
@@ -861,7 +863,7 @@ class SharedWeights(unittest.TestCase):
             if e.get("weights_dir"):
                 groups.setdefault(e["weights_dir"], []).append(e)
         self.assertEqual(sorted(groups), ["comfy-minimax-h3", "comfy-qwen-image-2.1", "deepseek-strata-ist-2.00",
-                                          "qwen-image-2.1-nf4", "qwen3.8-27b-w4a16"])
+                                          "qwen-image-2.1-nf4", "qwen3.8-27b-w4a16", "tela-minimax-h3-int4"])
         self.assertIn("hyperqwen-qwen3.8-27b-dflash2", {e["id"] for e in groups["qwen3.8-27b-w4a16"]})
         for folder, es in groups.items():
             for e in es:
@@ -1163,7 +1165,14 @@ class RuntimeEngineModelLayout(unittest.TestCase):
         self.assertNotIn(("a100", "maya", "deepseek-maya-xs"), plan)          # 282 GB: A100 disks are 236 GB
         on_disk = {os.path.relpath(p, root) for rt in recommend.RUNTIMES
                    for p in glob.glob(os.path.join(root, "notebooks", recommend.RUNTIMES[rt]["folder"], "*", "*.ipynb"))}
-        self.assertEqual(on_disk, {recommend.model_notebook(*x) for x in plan})
+        # Every notebook is one runtime+engine+model of the plan, plus the Tela vs ComfyUI H3 benchmark.
+        from notebook_code import h3_bench
+        self.assertEqual(on_disk, {recommend.model_notebook(*x) for x in plan}
+                         | {m.bench_notebook(rt) for rt in h3_bench.PLANS})
+        self.assertEqual(sorted(h3_bench.PLANS), ["g4", "l4"])      # Tela has no A100 (sm_80) kernels
+        bench = "".join("".join(c["source"]) for c in m.build_bench_notebook("g4")["cells"])
+        for mid in (mid for _e, mid in h3_bench.PLANS["g4"]):
+            self.assertIn(mid, bench)
         nb = m.build_notebook("comfyui", "a100", "minimax-h3-comfy")
         text = "".join("".join(c["source"]) for c in nb["cells"])
         self.assertIn('MODEL = "minimax-h3-comfy"', text)
@@ -3186,3 +3195,228 @@ class Qwen4FromForumRoundup(unittest.TestCase):
             with mock.patch.object(install, "ensure_cuda13", return_value="/usr/local/cuda"):
                 install.ensure_basalt(d, "120", run=cmds.append, log=lambda *a: None, root=os.path.join(d, "b"))
         self.assertTrue(any("-DBASALT_MODELS=qwen4exp" in c for c in cmds))   # required since 0.7
+class TelaEngine(unittest.TestCase):
+    """The Tela wrapper: `tela serve` on one checkpoint, the hub's image / video contract in front of it."""
+
+    def entry(self, mid):
+        return catalog.by_id(catalog.load())[mid]
+
+    def test_catalog_entries_are_h3_blackwell_or_ada_and_share_comfyui_files(self):
+        tela = [e for e in catalog.load() if e["backend"] == "tela"]
+        self.assertTrue(tela)
+        for e in tela:
+            self.assertIn(e["kind"], ("image", "video"), e["id"])
+            self.assertTrue(e["model_file"], e["id"])
+            self.assertNotIn("80", e["gpu_arch"], e["id"])          # Tela has no A100 kernels
+            self.assertTrue(set(e["gpu_arch"]) <= {"86", "89", "120"}, e["id"])
+            named = list(e["files"]) + [f for x in e.get("extra_downloads") or [] for f in x["files"]]
+            self.assertEqual(e["model_file"] in named, True, e["id"])
+        # The G4 head-to-head entries run exactly the files of their ComfyUI counterparts.
+        comfy, mine = self.entry("minimax-h3-g4-comfy"), self.entry("tela-minimax-h3-g4")
+        self.assertEqual(comfy["weights_dir"], mine["weights_dir"])
+        shared = {os.path.basename(f) for f in comfy["files"]} & {os.path.basename(f) for f in mine["files"]}
+        self.assertIn("minimax_h3_fl2va_int8_convrot.safetensors", shared)
+        self.assertIn("qwen3vl_32b_minimax_h3_nvfp4_awq.safetensors", shared)
+
+    def test_command_passes_the_checkpoint_models_root_and_render_flags(self):
+        e = self.entry("tela-minimax-h3-g4")
+        cmd = backends.tela_command(e, "/weights/h3", 1344, "/content/tela/bin/tela",
+                                    python="/usr/bin/python3", port=30097)
+        self.assertEqual(cmd[:3], ["/usr/bin/python3", "-m", "notebook_code.tela_server"])
+        self.assertEqual(cmd[cmd.index("--kind") + 1], "video")
+        self.assertEqual(cmd[cmd.index("--checkpoint") + 1], e["model_file"])
+        self.assertIn("dit=int8", cmd)                            # the entry's own render flags follow
+        self.assertEqual(backends.PORTS["tela"], 30097)
+        self.assertEqual(backends.kind_for(e), "image")           # an image backend, kind from the entry
+        self.assertEqual(catalog.kind_for(e), "video")
+
+    def test_serve_command_isolates_the_model_root(self):
+        from notebook_code import tela_server as ts
+        cmd = ts.serve_command("/bin/tela", "/weights/h3", "dit/x.safetensors", 8765,
+                               ["--quant", "dit=nvfp4", "--spark", "on"])
+        self.assertEqual(cmd[:2], ["/bin/tela", "serve"])
+        self.assertEqual(cmd[cmd.index("--models") + 1], "/weights/h3")
+        self.assertEqual(cmd[cmd.index("--checkpoint") + 1], "/weights/h3/dit/x.safetensors")
+        self.assertEqual(cmd[cmd.index("--listen") + 1], "127.0.0.1:8765")
+        self.assertEqual(cmd[-4:], ["--quant", "dit=nvfp4", "--spark", "on"])
+        # An absolute checkpoint is passed through unchanged.
+        self.assertIn("/abs/y.safetensors", ts.serve_command("/bin/tela", "/w", "/abs/y.safetensors", 1))
+
+    def test_frames_and_size_follow_the_h3_grid(self):
+        from notebook_code import tela_server as ts
+        self.assertEqual(ts.video_frames(5), 124)                 # same as the ComfyUI workflow's 5 s
+        self.assertEqual(ts.video_frames(10), 243)
+        self.assertEqual(ts.clamp_size(840, 470, 1344), (832, 480))
+        self.assertEqual(ts.clamp_size(4096, 4096, 2048), (2048, 2048))
+
+    def test_video_waits_for_the_async_job_then_fetches_the_mp4(self):
+        from notebook_code import tela_server as ts
+        calls = []
+
+        def fake(port, method, path, body=None, timeout=60, raw=False):
+            calls.append((method, path))
+            if path == "/v1/videos":
+                return {"id": "vid_1", "status": "queued"}
+            if path == "/v1/videos/vid_1":
+                return {"status": "in_progress" if len(calls) < 4 else "completed", "progress": 50}
+            if path == "/v1/videos/vid_1/content":
+                return b"MP4BYTES"
+            return {}
+        with mock.patch.object(ts, "_request", fake):
+            out = ts.render_video(8765, "a fox", 832, 480, 124, 42, sleep=lambda _s: None)
+        self.assertEqual(out, b"MP4BYTES")
+        self.assertIn(("GET", "/v1/videos/vid_1/content"), calls)
+        self.assertIn(("DELETE", "/v1/videos/vid_1"), calls)      # the job's temp MP4 is not left behind
+
+    def test_a_failed_job_raises_with_telas_message(self):
+        from notebook_code import tela_server as ts
+        with mock.patch.object(ts, "_request", lambda *a, **k: (
+                {"id": "v", "status": "queued"} if a[2] == "/v1/videos" else {"status": "failed", "error": "OOM"})):
+            with self.assertRaisesRegex(RuntimeError, "OOM"):
+                ts.render_video(1, "p", 832, 480, 124, 1, sleep=lambda _s: None)
+
+    def test_installer_pins_the_release_and_the_notebooks_pass_the_binary(self):
+        from notebook_code import install, make_engine_notebooks as m
+        self.assertTrue(install.TELA_URL.endswith("tela-linux-x86_64.tar.gz"))
+        self.assertIn(install.TELA_VERSION, install.TELA_URL)
+        self.assertIn(install.TELA_VERSION, install.TELA_BIN)
+        text = "".join("".join(c["source"]) for c in
+                       m.build_notebook("tela", "g4", "tela-minimax-h3-g4")["cells"])
+        self.assertIn("install.ensure_tela(", text)
+        self.assertIn("--tela-bin", text)
+        self.assertIn("/v1/videos/generations", text)
+
+
+class H3Bench(unittest.TestCase):
+    """The Tela vs ComfyUI benchmark: plan, real-time saving, samples and the results rows."""
+
+    def setUp(self):
+        from notebook_code import h3_bench
+        self.b = h3_bench
+        self.tmp = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, self.tmp, True)
+
+    def test_every_planned_model_exists_and_each_tela_run_has_a_comfyui_baseline(self):
+        by = catalog.by_id(catalog.load())
+        for rt, rows in self.b.PLANS.items():
+            for eng, mid in rows:
+                self.assertIn(mid, by, mid)
+                self.assertEqual(by[mid]["backend"], eng, mid)
+                if eng == "tela":
+                    base = self.b.BASELINE[mid]
+                    self.assertEqual(by[base]["backend"], "comfyui")
+                    self.assertIn(("comfyui", base), rows, mid)          # measured in the same run
+                    self.assertEqual(by[base]["kind"], by[mid]["kind"], mid)
+        self.assertEqual(self.b.runtime_for("120"), "g4")
+        self.assertEqual(self.b.runtime_for(89), "l4")
+        with self.assertRaisesRegex(RuntimeError, "sm_80"):
+            self.b.runtime_for("80")
+
+    def test_plan_can_be_narrowed_and_images_run_before_video(self):
+        rows = self.b.plan("g4", skip=["tela-minimax-h3-nvfp4-g4"])
+        self.assertNotIn(("tela", "tela-minimax-h3-nvfp4-g4"), rows)
+        self.assertEqual(self.b.plan("g4", only=["tela-minimax-h3-g4"]), [("tela", "tela-minimax-h3-g4")])
+        by = catalog.by_id(catalog.load())
+        kinds = [by[m]["kind"] for _e, m in self.b.PLANS["g4"]]
+        self.assertEqual(kinds, sorted(kinds, key=lambda k: k != "image"))
+
+    def test_each_record_is_written_to_disk_and_drive_at_once(self):
+        drive = self.tmp / "drive" / "MyDrive" / "colab_model_server" / "bench_results"
+        drive.parent.mkdir(parents=True)
+        out = self.tmp / "r.jsonl"
+        where = self.b.save_record({"model": "m", "cold_s": 1}, out, str(drive), log=lambda *_: None)
+        self.assertEqual(len(where), 2)
+        self.assertEqual(json.loads(out.read_text())["model"], "m")
+        self.assertTrue(any(p.read_text().strip() for p in drive.glob("*-r.jsonl")))
+        # No Drive: the local copy is still written, and nothing raises.
+        self.assertEqual(self.b.save_record({"model": "n"}, out, str(self.tmp / "none" / "x"),
+                                            log=lambda *_: None), [str(out)])
+
+    def test_samples_are_kept_for_images_and_videos(self):
+        mp4 = self.b.save_sample({"data": [{"b64_mp4": base64.b64encode(b"vid").decode()}]}, "g4", "m",
+                                 local_dir=str(self.tmp / "s"), drive_results=None, log=lambda *_: None)
+        self.assertTrue(mp4.endswith("g4_m.mp4"))
+        self.assertEqual(Path(mp4).read_bytes(), b"vid")
+        png = self.b.save_sample({"data": [{"b64_json": base64.b64encode(b"notanimage").decode()}]}, "l4", "i",
+                                 local_dir=str(self.tmp / "s"), drive_results=None, log=lambda *_: None)
+        self.assertTrue(png.endswith((".png", ".jpg")))
+        self.assertIsNone(self.b.save_sample({"data": [{}]}, "g4", "m", local_dir=str(self.tmp / "s"),
+                                             drive_results=None, log=lambda *_: None))
+
+    def test_results_rows_match_the_csv_columns_and_skip_failures(self):
+        import csv as _csv
+        header = next(_csv.reader(open(Path(__file__).resolve().parents[2] / "results" / "results.csv")))
+        self.assertEqual(list(self.b.CSV_COLUMNS), header)
+        recs = [{"runtime": "g4", "engine": "comfyui", "model": "a", "kind": "video", "cold_s": 100,
+                 "warm1_s": 40, "sample_file": "/content/bench_samples/g4_a.mp4"},
+                {"runtime": "g4", "engine": "tela", "model": "b", "kind": "video", "cold_s": 60, "warm1_s": 20},
+                {"runtime": "g4", "engine": "tela", "model": "c", "kind": "video", "error": "boom"}]
+        rows = list(_csv.reader(io.StringIO(self.b.csv_text(recs, date="2026-12-08"))))
+        self.assertEqual(len(rows), 2)                               # the failed run is not a result
+        self.assertEqual(rows[0][:4], ["g4", "ComfyUI", "a", "video"])
+        self.assertEqual(rows[0][-4:], ["100", "40.0", "samples/g4_a.mp4", "2026-12-08"])
+        self.assertEqual(rows[1][1], "Tela")
+
+    def test_summary_shows_the_speedup_against_the_paired_comfyui_run(self):
+        recs = [{"runtime": "g4", "engine": "comfyui", "model": "minimax-h3-g4-comfy", "kind": "video",
+                 "cold_s": 200, "warm1_s": 40, "peak_vram_mib": 63120},
+                {"runtime": "g4", "engine": "tela", "model": "tela-minimax-h3-g4", "kind": "video",
+                 "cold_s": 60, "warm1_s": 20},
+                {"runtime": "g4", "engine": "tela", "model": "tela-minimax-h3-nvfp4-g4", "kind": "video",
+                 "error": "RuntimeError('no weights')"}]
+        text = self.b.summary(recs)
+        self.assertIn("2.00x", text)
+        self.assertIn("61.6 GiB", text)
+        self.assertIn("failed", text)
+
+    def test_weights_come_from_hugging_face_with_drive_as_the_fallback(self):
+        from notebook_code.store import ModelStore
+        e = {"id": "m", "repo": "o/r", "files": ["a.bin"], "size_gb": 0.001, "contexts": [[1, 1]]}
+
+        class FakeStore:
+            def __init__(self, root, fail=False):
+                self.root, self.fail, self.calls = Path(root), fail, 0
+                self.local_root = Path(root) / "local"
+
+            def drive_path(self, entry):
+                return self.root / entry["id"]
+
+            def download_to_drive(self, entry, staging=None):
+                self.calls += 1
+                if self.fail:
+                    raise RuntimeError("429 rate limited")
+                (self.root / entry["id"]).mkdir(parents=True, exist_ok=True)
+                self._mark(self.root / entry["id"])
+
+            def _copy_tree(self, entry, src, dst, phase):
+                self.calls += 1
+                Path(dst).mkdir(parents=True, exist_ok=True)
+                self._mark(Path(dst))
+
+            @staticmethod
+            def _mark(d):
+                (d / "a.bin").write_bytes(b"x")
+                (d / ".complete.json").write_text(json.dumps({"repo": "o/r", "files": {"a.bin": 1}}))
+        hf = FakeStore(self.tmp / "hf")
+        self.assertEqual(self.b.fetch_weights(e, hf, None, log=lambda *_: None)[0], "HF")
+        self.assertEqual(self.b.fetch_weights(e, hf, None, log=lambda *_: None)[0], "already on disk")
+        self.assertEqual(hf.calls, 1)                              # downloaded once, then reused
+        # Hugging Face throttled: the complete Drive copy is used instead.
+        hf2, drv = FakeStore(self.tmp / "hf2", fail=True), FakeStore(self.tmp / "drv")
+        drv.download_to_drive(e)
+        self.assertEqual(self.b.fetch_weights(e, hf2, drv, log=lambda *_: None)[0], "Drive")
+        # Neither route: one error naming both, so the queue records it and goes on.
+        with self.assertRaisesRegex(RuntimeError, "429 rate limited"):
+            self.b.fetch_weights(e, FakeStore(self.tmp / "hf3", fail=True), None, log=lambda *_: None)
+
+    def test_a_dead_engine_is_noticed_from_the_logs(self):
+        log = self.tmp / "engine.log"
+        log.write_text("[tela] starting\ndit=w4a4 is unsupported on compute capability 89\n")
+        self.assertIn("unsupported", self.b.fatal_in_logs(str(self.tmp)))
+        self.assertIsNone(self.b.fatal_in_logs(str(self.tmp / "nothing")))
+
+    def test_vram_peak_takes_the_highest_reading(self):
+        readings = iter([1000, 63120, 500])
+        with self.b.VramPeak(every=0.01, query=lambda: next(readings)) as v:
+            time.sleep(0.1)
+        self.assertEqual(v.peak, 63120)
