@@ -304,6 +304,127 @@
     "notes": "Alibaba's Qwen4-35B-A3B (released 2026-12-04, Apache 2.0): 35B-A3B multimodal MoE with Gated DeltaNet + Qwen Sparse Attention (3:1), a 20B per-layer n-gram embedding table and a 1M-token native context. ggml-org's GGUF. Needs llama.cpp b12971+ (qwen4 support, #33626). The n-gram table (per_layer_token_embd) is kept in system RAM (-ot ...=CPU, --lazy-mode off, so it is never read row by row from Drive). Served with thinking off and the card's non-thinking sampling (temp 0.7, top_p 0.8, top_k 20, presence_penalty 1.5); a request's chat_template_kwargs {\"reasoning_effort\": \"low\"|\"high\"|\"xhigh\"} turns thinking back on. vLLM / SGLang support is not released yet (vLLM PR #71659, SGLang PR #55182). L4: imatrix Q4_K_M (KL 0.125); about 22 GB besides the 14 GB n-gram table, so --fit keeps a few experts in RAM on the 24 GB card. No MTP head here (VRAM). Untested on Colab."
   },
   {
+    "id": "qwen4-35b-a3b-strata-balanced",
+    "name": "Qwen4-35B-A3B Balanced + MTP (Strata; L4)",
+    "backend": "strata",
+    "repo": "strata-engine/Qwen4-35B-A3B-Strata",
+    "released": "2026-12-04",
+    "files": [
+      "Qwen4-35B-A3B-Balanced.strata",
+      "Qwen4-35B-A3B-PLE-Q4.gguf",
+      "Qwen4-35B-A3B-MTP.strata"
+    ],
+    "size_gb": 34.53,
+    "offload": true,
+    "contexts": [
+      [
+        20,
+        65536
+      ],
+      [
+        22,
+        131072
+      ]
+    ],
+    "strata_family": "qwen4-35b-a3b",
+    "strata_model": "Balanced",
+    "vision": "off",
+    "extra_args": [
+      "--mtp",
+      "on",
+      "--ple",
+      "q4",
+      "--effort",
+      "off"
+    ],
+    "notes": "Alibaba's Qwen4-35B-A3B (released 2026-12-04, Apache 2.0). Strata's own Balanced build (22.6 GB, made for 24 GB cards) on its strata-q4-lite engine (Strata v0.2.26+), the Q4 n-gram table (11.5 GB) in RAM and the MTP draft layer on. Community results on 16-24 GB Ada/Ampere cards (lcz.me forum roundup, Dec 2026): Strata 180-300 tok/s decode against about 49 tok/s for llama.cpp on the same RTX 4070 Ti SUPER, so this replaces llama.cpp as the L4 pick. Served with thinking off (--effort off). Untested on Colab."
+  },
+  {
+    "id": "qwen4-35b-a3b-strata-ultra",
+    "name": "Qwen4-35B-A3B Ultra + MTP (Strata)",
+    "backend": "strata",
+    "repo": "strata-engine/Qwen4-35B-A3B-Strata",
+    "released": "2026-12-04",
+    "files": [
+      "Qwen4-35B-A3B-Ultra.strata",
+      "Qwen4-35B-A3B-PLE-Q8_0.gguf",
+      "Qwen4-35B-A3B-MTP.strata"
+    ],
+    "size_gb": 50.21,
+    "offload": true,
+    "contexts": [
+      [
+        40,
+        262144
+      ]
+    ],
+    "strata_family": "qwen4-35b-a3b",
+    "strata_model": "Ultra",
+    "vision": "off",
+    "extra_args": [
+      "--mtp",
+      "on",
+      "--ple",
+      "q8",
+      "--effort",
+      "off"
+    ],
+    "notes": "Alibaba's Qwen4-35B-A3B (released 2026-12-04, Apache 2.0). Strata's best-quality Ultra build (28.1 GB, for 32 GB+ cards) with the Q8_0 n-gram table (21.8 GB) in RAM and the MTP draft layer on; strata-q4-lite's CUDA 12 package covers sm_80. On the A100 80 GB it runs beside the measured llama.cpp Q8_0 setup (69 tok/s) for a head-to-head: the forum roundup has Strata at about 300 tok/s on an RTX PRO 5000 48 GB. Thinking off (--effort off). Untested on Colab."
+  },
+  {
+    "id": "ninfer-qwen4-35b-a3b",
+    "name": "Qwen4-35B-A3B NVFP4 + DFlash2 (NInfer)",
+    "backend": "ninfer",
+    "repo": "neroued/Qwen4-35B-A3B-NInfer",
+    "released": "2026-12-04",
+    "files": [
+      "qwen4_35b_a3b.ninfer"
+    ],
+    "model_file": "qwen4_35b_a3b.ninfer",
+    "size_gb": 34.21,
+    "contexts": [
+      [
+        36,
+        262144
+      ]
+    ],
+    "gpu_arch": [
+      "120"
+    ],
+    "kv_dtype": "fp8",
+    "spec": "dflash2",
+    "draft_tokens": 7,
+    "proposal_head": "full",
+    "notes": "Alibaba's Qwen4-35B-A3B (released 2026-12-04, Apache 2.0). NInfer's single-file v3 artifact: calibrated NVFP4 experts, FP8 projections, the NF4 n-gram table in host RAM (automatic placement) and RadixArk's DFlash 2 drafter, run as upstream benchmarks it (--spec dflash2 --draft-tokens 7 --proposal-head full, FP8 KV). Fastest single-card result in the forum roundup (RTX 5090: about 610 tok/s); upstream reports 661 tok/s at one request. Needs NInfer master from 2026-12-05 on. G4 only (sm_120a). Untested on Colab."
+  },
+  {
+    "id": "basalt-qwen4-35b-a3b",
+    "name": "Qwen4-35B-A3B NVFP4 + DFlash2 (Basalt)",
+    "backend": "basalt",
+    "repo": "jesdga/Qwen4-35B-A3B-Basalt",
+    "released": "2026-12-04",
+    "files": [
+      "Qwen4-35B-A3B-NVFP4.basalt"
+    ],
+    "model_file": "Qwen4-35B-A3B-NVFP4.basalt",
+    "size_gb": 34.38,
+    "contexts": [
+      [
+        36,
+        262144
+      ]
+    ],
+    "kv": "int8",
+    "gpu_arch": [
+      "120"
+    ],
+    "extra_args": [
+      "--ple-io",
+      "ram"
+    ],
+    "notes": "Alibaba's Qwen4-35B-A3B (released 2026-12-04, Apache 2.0). Basalt 0.7.1's one-file pack (rebuilt 2026-12-06, 34.4 GB: calibrated NVFP4 experts, int8 dense and head, IQ4_NL n-gram table, MTP and DFlash 2 drafters inside). DFlash 2 drafts by default on one card; --kv int8 and --ple-io ram (n-gram table locked in RAM) as Basalt's own Qwen4 guide recommends. Forum roundup: best single-stream speed on the RTX PRO 6000 / 6000D (about 340 tok/s prose, up to 500 with drafting at 2K). The 46 GB first pack on Drive (basalt-qwen4-35b-a3b-nvfp4) is the older one that lost long-prompt tails before 0.7.1, so this entry downloads the new pack. G4 only (sm_120). Untested on Colab."
+  },
+  {
     "id": "nemotron-3.5-super-120b-q3",
     "name": "Nemotron-3.5-Super-VL-120B-A12B UD-Q3_K_XL (llama.cpp, text)",
     "backend": "llama",
