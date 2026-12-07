@@ -22,7 +22,7 @@ def parse(argv=None):
     s.add_argument("--strata-bin", default="strata", help="Strata Terminal binary (from ensure_strata)")
     s.add_argument("--strata-data", default=None, help="Strata --data-dir (default: /content/strata_data)")
     s.add_argument("--maya-root", default=None, help="Project Maya checkout (from ensure_maya)")
-    s.add_argument("--maya-models", default=None, help="Maya --models-dir (default: /content/maya_models)")
+    s.add_argument("--maya-models", default=None, help="Maya --models-dir (default: maya_models next to --local-dir)")
     s.add_argument("--tensorfold-bin", default=None, help="tensorfold-native binary (from ensure_tensorfold)")
     s.add_argument("--comfyui-root", default=None, help="ComfyUI checkout (from ensure_comfyui)")
     s.add_argument("--sparsa-root", default=None, help="Sparsa checkout (from ensure_sparsa)")
@@ -125,7 +125,9 @@ def main(argv=None):
         "strata": a.strata_bin,
         "strata_data": a.strata_data or "/content/strata_data",      # engine scratch: local disk, not Drive
         "maya": a.maya_root or "/content/project-maya",
-        "maya_models": a.maya_models or "/content/maya_models",
+        # Maya's own models folder sits on the same disk as the downloaded weights, so --import-model can
+        # move them there instead of copying (a 282 GB DeepSeek Maya-XS can't exist twice on any Colab disk).
+        "maya_models": a.maya_models or os.path.join(os.path.dirname(os.path.abspath(a.local_dir)), "maya_models"),
         "tensorfold": a.tensorfold_bin or os.path.join(
             "/content", f"tensorfold-{install.TENSORFOLD_VERSION}", "bin", "tensorfold-native"),
         "comfyui": a.comfyui_root or "/content/ComfyUI",
