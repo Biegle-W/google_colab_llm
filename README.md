@@ -11,6 +11,7 @@ installs only that engine and serves only that model through one authenticated O
 | [`notebooks/l4-rtx4070ti/`](notebooks/l4-rtx4070ti/) | L4 (RTX 4070 Ti class, 24 GB): one folder per engine, one notebook per model |
 | [`notebooks/a100/`](notebooks/a100/) | A100 80 GB (High-RAM) |
 | [`notebooks/g4-rtx-pro6000/`](notebooks/g4-rtx-pro6000/) | G4 (RTX PRO 6000 Blackwell, 96 GB), including the G4-only engines (NInfer, Basalt, Strata NVFP4) |
+| [`notebooks/*/tela/`](notebooks/g4-rtx-pro6000/tela/) | MiniMax H3 on [Tela](https://github.com/sfumato-ai/tela) (L4 and G4 only: its kernels are sm_86 / sm_89 / sm_120, so no A100), plus the `tela-vs-comfyui-h3-bench` notebook |
 | [`notebooks/cpu/prepare_cpu.ipynb`](notebooks/cpu/prepare_cpu.ipynb) | **Save GPU time:** on a cheap CPU runtime, download a model to Drive and build its engine for the GPU you will use |
 | [`notebooks/other/unsloth/`](notebooks/other/unsloth/) | Official Unsloth Studio |
 
@@ -218,6 +219,7 @@ for what has run since.
 | 3 | Flash-Next | G4: `strata/flash-next-strata-iq3-s` vs `basalt/basalt-flash-next-nvfp4-dq6k` · A100: `strata/flash-next-strata-iq3-s` | G4 Basalt 273 tok/s; A100 Strata IQ3_S 167 tok/s (older Strata) |
 | 4 | Engine retests from 15db690 | llama b12648, comfyui v0.46.2, tensorfold v1.3.4, ninfer 520d9ce6, basalt v0.5.5, strata-nvfp4 nvfp4.7 | earlier rows in `results/results.csv` |
 | 5 | Qwen4-35B-A3B per runtime (forum roundup picks) | G4: `ninfer/ninfer-qwen4-35b-a3b` vs `basalt/basalt-qwen4-35b-a3b` vs `llama/qwen4-35b-a3b-q8` · A100: `strata/qwen4-35b-a3b-strata-ultra` vs `llama/qwen4-35b-a3b-q8` · L4: `strata/qwen4-35b-a3b-strata-balanced` vs `llama/qwen4-35b-a3b-q4` | A100 llama.cpp Q8_0 + MTP 69 tok/s; forum: NInfer ~610 (5090), Basalt ~340 (PRO 6000), Strata 180-300 (16-48 GB cards) |
+| 6 | **MiniMax H3: Tela vs ComfyUI** | one notebook: `tela/tela-vs-comfyui-h3-bench` (G4, or L4) | A100 ComfyUI 2026-12-06: image 127 s cold / 4.1 s, video 129 s cold / 42 s — see the plan below |
 
 Code paths no GPU has exercised yet (watch these closely, they are the likeliest to break):
 - Qwen4 on Strata's own `.strata` builds (v0.2.28): the Balanced / Ultra file, the PLE n-gram GGUF and the MTP
@@ -233,6 +235,60 @@ For each run record: cold start (Run all → first answer), decode tok/s on a ~5
 on a long prompt if you can, and a short sample answer. Cell 7 (Try chat) and cell 8 (Status and logs) print most of
 it. Also worth one measurement while a GPU runtime is up: Drive vs Hugging Face download speed (on a CPU runtime HF
 direct was ~200 MB/s with 8 streams vs Drive ~50-70 MB/s).
+
+### Test plan: Tela vs ComfyUI on MiniMax H3 (planned 2026-12-07, not run yet)
+
+[Tela](https://github.com/sfumato-ai/tela) is a single C++/CUDA binary that serves the MiniMax H3 family
+(video + audio, and H3-Image stills) with an OpenAI-compatible API, and reads **ComfyUI's own model folders**.
+It is the one engine that could replace ComfyUI for H3, so the question is only how much faster it is on the
+same weights. Upstream claims about +81% over ComfyUI 0.45 on an RTX 3090 / 4090; nobody else has published
+numbers, and the project is days old, so treat every claim as unmeasured until a row lands in
+`results/results.csv`.
+
+**Runtime: G4 first, then the L4. Never the A100.** Tela's kernels are `sm_86` / `sm_89` / `sm_120` only, so
+the A100 (`sm_80`) cannot run it at all — the notebook stops itself on one. That is the one place this test
+departs from the usual G4 → A100 order.
+
+One notebook (planned test block row 6) runs the whole comparison on one runtime, off one download (`weights_dir` is shared, so each
+file is fetched once, from Hugging Face, with Drive as the fallback):
+
+```
+notebooks/g4-rtx-pro6000/tela/tela-vs-comfyui-h3-bench.ipynb     # G4: 6 runs
+notebooks/l4-rtx4070ti/tela/tela-vs-comfyui-h3-bench.ipynb       # L4: 5 runs
+```
+
+| # | G4 run | What it answers |
+|---|---|---|
+| 1 | ComfyUI `minimax-h3-image-g4-comfy` | the baseline (image), re-measured on this runtime |
+| 2 | Tela `tela-minimax-h3-image-g4` | **the engine question**: same INT8 DiT + NVFP4 encoder, dense attention |
+| 3 | Tela `tela-minimax-h3-image-nvfp4-g4` | what Tela's own calibrated NVFP4 checkpoint adds |
+| 4 | ComfyUI `minimax-h3-g4-comfy` | the baseline (video + audio) |
+| 5 | Tela `tela-minimax-h3-g4` | **the engine question** on video, same files as 4 |
+| 6 | Tela `tela-minimax-h3-nvfp4-g4` | NVFP4 FL2VA + Spark sparse attention: Tela's fastest path |
+
+The L4 plan is the same shape: ComfyUI image, Tela INT4 image, ComfyUI video, Tela on ComfyUI's pruned INT8,
+then Tela's INT4 FL2VA. Rows 2 and 5 are the only true like-for-like pairs; the 4-bit rows are Tela's
+recommended setup, which ComfyUI has no equivalent of.
+
+Each run is measured the same way, with the same prompts, size and seed as the 2026-12-06 A100 ComfyUI runs
+(1024x1024 images, 832x480 5 s clips, seed 42): cold start (engine start + load + first output), then the
+runs after it (per image / per clip), peak VRAM from `nvidia-smi`, and the first output kept as the sample.
+Every record is written to `/content/<rt>_tela_h3_results.jsonl` **and** to Drive
+`colab_model_server/bench_results/` the moment it is measured, and cell 6 prints the `results/results.csv`
+rows to commit. A model that fails to load is recorded with its error and the run moves on.
+
+What to watch, because no GPU has run any of it yet:
+
+- Whether `tela serve` starts at all on Colab (the prebuilt binary wants glibc 2.35 and CUDA 12.8+; it bundles
+  its own CUDA runtime and cuBLASLt, and calls the system `ffmpeg`). `tela doctor` runs in cell 4 before any
+  weights are downloaded, so a mismatch shows up before GPU time is spent on a 56 GB download.
+- Whether Tela accepts ComfyUI's Turbo LoRA file (`minimax_h3_fl2v_turbo_8step_v1.0_comfyui_bf16.safetensors`);
+  upstream names a `_768p_` variant. If it refuses, drop `--lora` from that entry's `extra_args` and compare
+  at Tela's own schedule instead, and say so in the Log.
+- The `size_gb` of the Tela entries (checked against the file lists, not against Hugging Face: the cloud
+  container cannot reach it). A wrong size only affects the fit check, not the download.
+- Tela's video job states (`/v1/videos/{id}` → `completed` / `failed`); the wrapper treats anything else as
+  still running until the timeout.
 
 ### Recording results
 
@@ -291,3 +347,14 @@ Newest last. Every session adds a dated entry when it finishes something.
   since 2026-12-04); `models/basalt-qwen4-35b-a3b-nvfp4` (46 GB) is Basalt's first Qwen4 pack, replaced upstream on
   2026-12-06 by a 34.4 GB one, so the new notebook downloads that into `models/basalt-qwen4-35b-a3b` and the old folder
   can be deleted. DeepSeek on Maya was left to the GPU retest thread.
+- 2026-12-07 (cloud, branch `claude/project-thread-213fv6`): **Tela** ([sfumato-ai/tela](https://github.com/sfumato-ai/tela),
+  v0.5.1) added as an engine for **MiniMax H3**, with a test plan (see [Tela vs ComfyUI](#test-plan-tela-vs-comfyui-on-minimax-h3-planned-2026-12-07-not-run-yet)).
+  Nothing has run on a GPU: the user's Colab compute units were exhausted. New: `notebook_code/tela_server.py`
+  (hub wrapper around `tela serve`, including its async video API), `notebook_code/h3_bench.py` (the
+  head-to-head runner), 7 model notebooks under `notebooks/{l4-rtx4070ti,g4-rtx-pro6000}/tela/`, and one
+  benchmark notebook per runtime (`tela/tela-vs-comfyui-h3-bench`) that runs ComfyUI and Tela back to back on
+  the same weights, off one download, saving each record and sample to disk and Drive as it is measured.
+  **Tela cannot run on the A100** (kernels are sm_86 / sm_89 / sm_120), so for this one test the order is G4
+  then L4, and the notebook stops itself on an A100. Two things to settle on the first GPU run: whether
+  `tela serve` starts on Colab at all (`tela doctor` runs in cell 4, before the download), and whether it
+  accepts ComfyUI's Turbo LoRA file name (upstream names a `_768p_` variant).
