@@ -203,10 +203,15 @@ class Catalog(unittest.TestCase):
     def test_maya_imports_drive_files_then_starts(self):
         from notebook_code import backends
         by = catalog.by_id(catalog.load())
-        with tempfile.TemporaryDirectory() as d:
+        with tempfile.TemporaryDirectory() as t:
+            d = Path(t, "real"); d.mkdir()
             Path(d, "m-00001-of-00002.gguf").write_text("x")
-            cmd = backends.maya_command(by["glm-maya-s"], d, 32768, "/tmp/maya", port=30060,
+            link = Path(t, "drive_link"); link.symlink_to(d)       # a folder reached through a link: copy
+            cmd = backends.maya_command(by["glm-maya-s"], str(link), 32768, "/tmp/maya", port=30060,
                                         models_dir="/content/maya_models")
+            same = backends.maya_command(by["glm-maya-s"], str(d), 32768, "/tmp/maya", port=30060,
+                                         models_dir=str(Path(t, "maya_models")))
+        self.assertNotIn("--copy", same[2].split(" && exec ")[0])   # same disk: Maya moves, no second copy
         self.assertEqual(cmd[:2], ["bash", "-c"])
         imp, start = cmd[2].split(" && exec ")
         self.assertIn("--import-model", imp)
@@ -1162,7 +1167,8 @@ class RuntimeEngineModelLayout(unittest.TestCase):
                          [("g4", "ninfer", "ninfer-qwen4-35b-a3b")])                # Qwen4 with DFlash2
         self.assertIn(("l4", "comfyui", "minimax-h3-l4-comfy"), plan)
         self.assertEqual({rt for rt, _, _ in plan}, {"l4", "a100", "g4"})       # only the three GPU runtimes
-        self.assertNotIn(("a100", "maya", "deepseek-maya-xs"), plan)          # 282 GB: A100 disks are 236 GB
+        self.assertIn(("a100", "maya", "deepseek-maya-xs"), plan)             # 282 GB: on the A100's 351 GB NVMe scratch
+        self.assertNotIn(("g4", "maya", "deepseek-maya-xs"), plan)            # G4 disk ~240 GB
         on_disk = {os.path.relpath(p, root) for rt in recommend.RUNTIMES
                    for p in glob.glob(os.path.join(root, "notebooks", recommend.RUNTIMES[rt]["folder"], "*", "*.ipynb"))}
         # Every notebook is one runtime+engine+model of the plan, plus the Tela vs ComfyUI H3 benchmark.
@@ -2687,8 +2693,12 @@ class EnginesRunFromLocalDisk(unittest.TestCase):
     def test_engine_roots_are_local(self):
         from notebook_code import __main__ as cli
         src = open(cli.__file__).read()
-        for name in ("project-maya", "ComfyUI", "Sparsa", "strata_data", "maya_models"):
+        for name in ("project-maya", "ComfyUI", "Sparsa", "strata_data"):
             self.assertIn(f'"/content/{name}"', src)
+        # Maya's models folder follows the local weights disk (never Drive), so imports move, not copy
+        a = cli.parse(["serve", "--local-dir", "/mnt/local-scratch/colab_model_server/models"])
+        self.assertIsNone(a.maya_models)
+        self.assertIn('os.path.dirname(os.path.abspath(a.local_dir)), "maya_models"', src)
 
 
 class DshInNotebook(unittest.TestCase):

@@ -206,6 +206,19 @@ def _link_into(paths, folder):
             os.symlink(os.path.abspath(src), dst)
 
 
+def _same_disk(src, dst):
+    """True when src and dst (or dst's nearest existing parent) are on one filesystem and src is no symlink."""
+    if not dst or os.path.islink(str(src)) or os.path.realpath(str(src)).startswith("/content/drive"):
+        return False
+    d = os.path.abspath(str(dst))
+    while not os.path.exists(d) and os.path.dirname(d) != d:
+        d = os.path.dirname(d)
+    try:
+        return os.stat(str(src)).st_dev == os.stat(d).st_dev
+    except OSError:
+        return False
+
+
 def maya_command(entry, model_path, ctx, maya_root, port=None, models_dir=None):
     """Project Maya setup/start (official ./setup.sh). OpenAI API on --port."""
     setup = os.path.join(str(maya_root), "setup.sh")
@@ -230,8 +243,11 @@ def maya_command(entry, model_path, ctx, maya_root, port=None, models_dir=None):
     if not have_files:
         return args
     # Maya's --import-model only places the files (found by size + sha256) and exits, so import first, then start.
-    # --copy: the Drive folder is another drive than the local models folder (and a local copy reads far faster).
-    imp = ["bash", setup, "--import-model", str(model_path), "--copy", "--yes", "--plain"]
+    # Same disk (weights downloaded straight to local disk): Maya moves them, no second copy.
+    # Another disk (Drive): --copy, since a local copy reads far faster and Drive must keep its files.
+    imp = ["bash", setup, "--import-model", str(model_path), "--yes", "--plain"]
+    if not _same_disk(model_path, models_dir):
+        imp.insert(4, "--copy")
     if models_dir:
         imp += ["--models-dir", str(models_dir)]
     return ["bash", "-c", " ".join(shlex.quote(a) for a in imp) + " && exec " +

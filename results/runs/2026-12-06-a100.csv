@@ -1,0 +1,8 @@
+runtime,engine,model,kind,prefill_tok_s,ttft_s,prompt_tokens,decode_tok_s,cold_start_s,per_item_s,sample,date,notes
+a100,ComfyUI,minimax-h3-image-comfy,image,,,,,127.1,4.1,,2026-12-06,"1024x1024; ComfyUI v0.46.2; HF download 49.3 GB in 246 s; 46 GB VRAM"
+a100,ComfyUI,minimax-h3-comfy,video,,,,,129.4,42.2,,2026-12-06,"832x480 5 s; ComfyUI v0.46.2; HF download 388 s; 63 GB VRAM"
+a100,ComfyUI,qwen-image-2.1-turbo-bf16-comfy,image,,,,,30.2,4.0,,2026-12-06,"1024x1024; ComfyUI v0.46.2; 29 GB VRAM"
+a100,ComfyUI,qwen-image-2.1-bf16-comfy,image,,,,,52.1,9.1,,2026-12-06,"1024x1024; ComfyUI v0.46.2; HF download 32.4 GB in 134 s; 29 GB VRAM"
+a100,ComfyUI,wan22-5b-comfy,video,,,,,83.7,60.4,,2026-12-06,"ComfyUI v0.46.2; HF download 18.15 GB in 204 s; 18 GB VRAM"
+a100,llama.cpp,inkling-2-mini-q8,chat,1899,1.85,3519,60.7,15.5,,,2026-12-06,"warm run (2nd of 2); 1st run: prefill 1861 tok/s, TTFT 1.83 s at 3413 tokens, decode 60.3 tok/s. cold = first request after load; HF download 27.8 GB in 145 s; 33 GB VRAM"
+a100,Strata,inkling-2-mini-sq-20,chat,3430,1.03,3521,80.8,95.7,,,2026-12-06,"warm run (2nd of 2); 1st run: prefill 3289 tok/s, TTFT 1.04 s at 3415 tokens, decode 80.8 tok/s. cold = first request after load; HF download 20.0 GB in 154 s (one 429 retry); 21 GB VRAM"
