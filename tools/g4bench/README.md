@@ -34,3 +34,11 @@ engine log shows a fatal load error. DeepSeek is not in either queue: stage its 
   Don't wait for the queue to finish.
 - `keepalive.py` touches the hub heartbeat so `notebook_code.idle_guard` doesn't release the VM while
   weights stage or download between hubs. Keep a notebook cell running too.
+
+## Samples
+
+Every image/video run keeps its cold-request output as the results-table sample
+(`saver.save_sample`): `/content/bench_samples/<rt>_<model>.jpg|mp4`, plus Drive
+`colab_model_server/bench_results/samples/` when Drive is mounted. The record's `sample_file`
+field names it. Copy it to `results/samples/` and fill the `sample` column when committing the row.
+(Before 2026-12-07 the queue discarded the output, so the 2026-12-06 A100 rows have no new samples.)

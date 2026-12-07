@@ -152,12 +152,14 @@ def measure(engine, model, kind, first):
             rec["sample"] = runs[0]["sample"]
         elif kind == "image":
             body = {"model": model, "prompt": "a lighthouse at dusk, oil painting", "size": "1024x1024", "n": 1}
-            rec["cold_s"], _ = _post("/v1/images/generations", body, cap)
+            rec["cold_s"], j = _post("/v1/images/generations", body, cap)
+            rec["sample_file"] = saver.save_sample(j, RT, model)
             body["prompt"] = "a red fox in snow, photo"; rec["warm1_s"], _ = _post("/v1/images/generations", body, 60)
             body["prompt"] = "a city street in the rain at night"; rec["warm2_s"], _ = _post("/v1/images/generations", body, 60)
         else:
             body = {"model": model, "prompt": "a red fox trotting through fresh snow at dawn", "size": "832x480", "seconds": 5}
-            rec["cold_s"], _ = _post("/v1/videos/generations", body, cap)
+            rec["cold_s"], j = _post("/v1/videos/generations", body, cap)
+            rec["sample_file"] = saver.save_sample(j, RT, model)
             rec["warm1_s"], _ = _post("/v1/videos/generations", body, 60)
         rec["smi_after"] = smi()
     except Exception as ex:
