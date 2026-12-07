@@ -2845,7 +2845,8 @@ class Inkling2Mini(unittest.TestCase):
         by = catalog.by_id(catalog.load())
         plan = recommend._ENGINE_PREFETCH["llama"]
         self.assertEqual((plan["g4"], plan["a100_80"], plan["l4"]),
-                         (["inkling-2-mini-q8", "qwen4-35b-a3b-q8"], ["inkling-2-mini-q8", "qwen4-35b-a3b-q8"],
+                         (["inkling-2-mini-q8", "qwen4-35b-a3b-q8", "deepseek-v4.1-flash-1017-iq1s"],
+                          ["inkling-2-mini-q8", "qwen4-35b-a3b-q8", "deepseek-v4.1-flash-1017-iq1s"],
                           ["inkling-2-mini-iq4", "qwen4-35b-a3b-q4"]))
         for runtime, rows in plan.items():
             self.assertFalse({"nemotron-3.5-bolt-74b-iq2", "sage-a1.5-q4"} & set(rows), runtime)

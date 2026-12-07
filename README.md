@@ -53,6 +53,10 @@ sessions and one on the user's computer), so **read this whole section before to
    download (a combined notebook is fine). Never download the same weights again for another engine.
 10. **Get runtimes with the Colab CLI by default**; use the Colab website only when the CLI does not work (see
     [Testing on Colab GPUs](#testing-on-colab-gpus)).
+11. **Save every result the moment it lands.** A GPU runtime can end at any time (idle guard, Colab reclaim), and
+    its disk goes with it. After each model finishes, write its row to Drive
+    (`MyDrive/colab_model_server/results/`) from the runtime, then add it to `results/results.csv`, run the tests,
+    commit and push. Never keep results only on the runtime's `/content`.
 
 ### Developing
 
@@ -83,6 +87,7 @@ Measured with the notebooks' hub on real Colab runtimes, one request at a time; 
 
 | Engine | Model notebook | Prefill | Time to first token | Decode | Cold start |
 |---|---|---|---|---|---|
+| llama.cpp | `qwen4-35b-a3b-q4` | 2,330 tok/s | next run | 46 tok/s | 1.6 min |
 | SGLang | `qwen3.8-27b-w4a16-sglang` | next run | next run | 16 tok/s | 4.5 min |
 | Strata | `flash-next-gyro-s` | next run | next run | 68 tok/s | 24.3 min |
 | TensorFold | `qwen3.8-27b-exl3-2bpw` | next run | next run | 83 tok/s | 7.5 min |
@@ -100,29 +105,39 @@ Measured with the notebooks' hub on real Colab runtimes, one request at a time; 
 
 | Engine | Model notebook | Prefill | Time to first token | Decode | Cold start |
 |---|---|---|---|---|---|
+| llama.cpp | `inkling-2-mini-q8` | 1,899 tok/s | 1.85 s | 61 tok/s | 16 s |
 | llama.cpp | `qwen4-35b-a3b-q8` | 3,413 tok/s | 4.74 s | 69 tok/s | 17 s |
 | SGLang | `qwen3.8-27b-w4a16-sglang` | 2,018 tok/s | 1.76 s | 74 tok/s | 17.6 min |
 | Strata | `flash-next-strata-iq3-s` | next run | next run | 167 tok/s | 29.6 min |
+| Strata | `inkling-2-mini-sq-20` | 3,430 tok/s | 1.03 s | 81 tok/s | 1.6 min |
 | TensorFold | `qwen3.8-27b-exl3-2bpw` | next run | next run | 144 tok/s | 5.9 min |
 
 | Engine | Model notebook | Per image / 5 s clip (after the first) | Cold start | Sample |
 |---|---|---|---|---|
 | ComfyUI | `flux3-klein-comfy` | 3 s per image | 3.7 min | not saved |
-| ComfyUI | `minimax-h3-comfy` | 35 s per clip | not recorded | [a100_minimax-h3-comfy.mp4](results/samples/a100_minimax-h3-comfy.mp4) |
-| ComfyUI | `qwen-image-2.1-bf16-comfy` | 9 s per image | not recorded | <a href="results/samples/a100_qwen-image-2.1-bf16-comfy.jpg"><img src="results/samples/a100_qwen-image-2.1-bf16-comfy.jpg" width="160"></a> |
-| ComfyUI | `qwen-image-2.1-turbo-bf16-comfy` | 4 s per image | not recorded | <a href="results/samples/a100_qwen-image-2.1-turbo-bf16-comfy.jpg"><img src="results/samples/a100_qwen-image-2.1-turbo-bf16-comfy.jpg" width="160"></a> |
-| ComfyUI | `wan22-5b-comfy` | 61 s per clip | 6.4 min | [a100_wan22-5b-comfy.mp4](results/samples/a100_wan22-5b-comfy.mp4) |
+| ComfyUI | `minimax-h3-comfy` | 42 s per clip | 2.2 min | [a100_minimax-h3-comfy.mp4](results/samples/a100_minimax-h3-comfy.mp4) |
+| ComfyUI | `minimax-h3-image-comfy` | 4 s per image | 2.1 min | not saved |
+| ComfyUI | `qwen-image-2.1-bf16-comfy` | 9 s per image | 52 s | <a href="results/samples/a100_qwen-image-2.1-bf16-comfy.jpg"><img src="results/samples/a100_qwen-image-2.1-bf16-comfy.jpg" width="160"></a> |
+| ComfyUI | `qwen-image-2.1-turbo-bf16-comfy` | 4 s per image | 30 s | <a href="results/samples/a100_qwen-image-2.1-turbo-bf16-comfy.jpg"><img src="results/samples/a100_qwen-image-2.1-turbo-bf16-comfy.jpg" width="160"></a> |
+| ComfyUI | `wan22-5b-comfy` | 60 s per clip | 84 s | [a100_wan22-5b-comfy.mp4](results/samples/a100_wan22-5b-comfy.mp4) |
 
 ### G4 (RTX PRO 6000 Blackwell, 96 GB)
 
 | Engine | Model notebook | Prefill | Time to first token | Decode | Cold start |
 |---|---|---|---|---|---|
-| Basalt | `basalt-flash-next-nvfp4-dq6k` | next run | next run | 273 tok/s | not recorded |
-| HyperQwen | `hyperqwen-qwen3.8-27b-dflash2` | next run | next run | 315 tok/s | 5.1 min |
+| Basalt | `basalt-flash-next-nvfp4-dq6k` | 955 tok/s | 3.34 s | 145 tok/s | 4.1 min |
+| HyperQwen | `hyperqwen-qwen3.8-27b-dflash2` | 4,807 tok/s | 0.68 s | 147 tok/s | 87 s |
+| llama.cpp | `inkling-2-mini-q8` | 4,452 tok/s | 0.78 s | 112 tok/s | 65 s |
+| llama.cpp | `qwen4-35b-a3b-q8` | 7,358 tok/s | 0.43 s | 134 tok/s | 6 s |
 | Maya | `glm-maya-s` | next run | next run | 77 tok/s | 25 min |
-| SGLang | `qwen3.8-27b-w4a16-sglang` | next run | next run | 77 tok/s | not recorded |
+| Maya | `hy4-flash-maya-l` | 66 tok/s | 65.70 s | 16 tok/s | not recorded |
+| NInfer | `ninfer-qwen4-35b-a3b` | 34,670 tok/s | 0.09 s | 360 tok/s | 38 s |
+| SGLang | `qwen3.8-27b-w4a16-sglang` | 4,684 tok/s | 0.73 s | 78 tok/s | 3.8 min |
+| Strata | `flash-next-strata-iq3-s` | 187 tok/s | 22.12 s | 110 tok/s | 3.5 min |
+| Strata | `hy4-flash-sq-128` | 92 tok/s | 38.90 s | 8 tok/s | 15.3 min |
+| Strata | `inkling-2-mini-sq-20` | 12,776 tok/s | 0.28 s | 164 tok/s | 2.2 min |
 
-Tested, then removed from the notebooks (a faster engine or quant, or released before June 2026; kept in the CSV): L4 llama.cpp `nemotron-3.5-bolt-74b-iq2` (38 tok/s), L4 llama.cpp `qwen3.8-27b-q4` (15 tok/s), L4 Strata `flash-next-strata-q2` (46 tok/s), L4 Strata `flash-next-swift-iq2-xs` (55 tok/s), L4 Strata `qwen36-strata-q4` (55 tok/s), L4 vLLM `qwen3-14b-fp8` (17 tok/s), L4 vLLM `qwen3.8-27b-w4a16` (16 tok/s), A100 HyperQwen `hyperqwen-qwen3.8-27b-batch` (66 tok/s), A100 llama.cpp `nemotron-3.5-bolt-74b-iq2` (79 tok/s), G4 NInfer `ninfer-qwen3.8-27b-nvfp4` (187 tok/s), G4 NInfer `ninfer-qwen3.8-flash-next` (66 tok/s), G4 Strata NVFP4 `strata-nvfp4-flash-next-gptq` (187 tok/s), A100 Diffusers `qwen-image-2.1` (next run), A100 llama.cpp `sage-a1.5-q4` (134 tok/s), A100 llama.cpp `qwen3.8-27b-q8` (39 tok/s), A100 vLLM `qwen3.8-27b-fp8` (48 tok/s).
+Tested, but no notebook in `notebooks/` runs them: either dropped (another engine or quant ran the same model faster on that GPU, or the model predates June 2026) or not made yet. All runs stay in the CSV; the latest run is shown: L4 llama.cpp `nemotron-3.5-bolt-74b-iq2` (38 tok/s, 2026-11-10), L4 llama.cpp `qwen3.8-27b-q4` (15 tok/s, 2026-11-10), L4 Strata `flash-next-strata-q2` (46 tok/s, 2026-11-10), L4 Strata `flash-next-swift-iq2-xs` (55 tok/s, 2026-11-10), L4 Strata `qwen36-strata-q4` (55 tok/s, 2026-11-10), L4 vLLM `qwen3-14b-fp8` (17 tok/s, 2026-11-10), L4 vLLM `qwen3.8-27b-w4a16` (16 tok/s, 2026-11-10), A100 HyperQwen `hyperqwen-qwen3.8-27b-batch` (66 tok/s, 2026-11-11), A100 llama.cpp `nemotron-3.5-bolt-74b-iq2` (79 tok/s, 2026-11-10), G4 NInfer `ninfer-qwen3.8-27b-nvfp4` (187 tok/s, 2026-11-07), G4 NInfer `ninfer-qwen3.8-flash-next` (175 tok/s, 2026-12-05), G4 Strata NVFP4 `strata-nvfp4-flash-next-gptq` (97 tok/s, 2026-12-05), A100 Diffusers `qwen-image-2.1` (next run, 2026-11-11), A100 llama.cpp `sage-a1.5-q4` (134 tok/s, 2026-11-11), A100 llama.cpp `qwen3.8-27b-q8` (39 tok/s, 2026-11-11), A100 vLLM `qwen3.8-27b-fp8` (48 tok/s, 2026-11-11), G4 Basalt `basalt-qwen4-35b-a3b-nvfp4` (313 tok/s, 2026-12-05), G4 HyperQwen `hyperqwen-qwen3.8-27b-mtp` (149 tok/s, 2026-12-05).
 
 <!-- RESULTS:END -->
 
@@ -338,6 +353,19 @@ Newest last. Every session adds a dated entry when it finishes something.
   Qwen4 Q4 shards, `ninfer-qwen4-35b-a3b` (neroued/Qwen4-35B-A3B-NInfer, 34.2 GB) and `basalt-qwen4-35b-a3b-nvfp4`
   (jesdga/Qwen4-35B-A3B-Basalt, 46.2 GB); the last two have no notebook yet (G4 bench entries only). The old
   single-file `models/qwen4-35b-a3b-q8/Qwen4-35B-A3B-Q8_0.gguf` (59 GB) is now unused and was left in place.
+- 2026-12-05 (Mac, CLI attached to a browser-started G4): G4 test block, results added to `results/results.csv` (two
+  bench passes averaged, ~3.2K-token prompt). Done: llama.cpp Qwen4 Q8 134 tok/s; NInfer Qwen4 360 tok/s; Basalt
+  Qwen4 NVFP4 313 tok/s (first pass cold: prefill 913 tok/s, TTFT 3.6 s; second 9,138 tok/s, 0.35 s); SGLang 78
+  tok/s; Strata Inkling SQ-20 164 tok/s; llama.cpp Inkling Q8 112 tok/s; HyperQwen DFlash2 147 tok/s and MTP 149
+  tok/s (context capped at 126,976: 131,072 needed 5.19 GiB KV with 5.19 GiB free); Strata Flash-Next IQ3_S 110 tok/s
+  decode but prefill only 101-273 tok/s, TTFT 12-33 s. HyperQwen DFlash2 is down from 315 tok/s (2026-11-07); vLLM
+  logs a fallback to the Triton GDN spec-decode path. Problems hit: (1) the hub's free-disk check counts already
+  downloaded weights a second time, so big models were refused with 404 after downloading; (2) serving off the Drive
+  mount is too slow for Strata's startup timeout, so weights must be copied to local disk first; (3) a hub started
+  with the Drive folder as `--drive-dir` uses a different API key (pass `--key-file`). The runtime was released
+  between 18:58 and 19:27 UTC, most likely by `idle_guard` (10 min: no cell, no hub heartbeat, GPU idle and a slow
+  unauthenticated HF download while the next model staged); the raw results file on `/content` was lost. Not run:
+  NInfer Flash-Next, Basalt Flash-Next, Strata NVFP4 Flash-Next, the Hy4 pair, DeepSeek Strata IST. New rule 11.
 - 2026-12-07 (cloud, branch `claude/project-thread-8v1tgz`): Qwen4-35B-A3B setups from a forum roundup of community
   results (lcz.me topic 3611; summary in `notebook_code/ENGINE_MATRIX.md`). No GPU run. New notebooks: G4
   `ninfer/ninfer-qwen4-35b-a3b` (DFlash2 x7, full FP8 head, as upstream benchmarks it) and `basalt/basalt-qwen4-35b-a3b`
