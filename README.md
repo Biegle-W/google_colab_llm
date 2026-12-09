@@ -440,5 +440,5 @@ Newest last. Every session adds a dated entry when it finishes something.
   as DFlash2, ~5x prefill; shares the `qwen3.8-27b-w4a16` Drive folder). New `tools/pull_results.py`: run on the Mac
   during a GPU test, it copies result files and samples off the runtime over `colab exec` every minute, so test runs
   need no Drive mount (rule 11 updated). The two superseded Drive files (`models/basalt-qwen4-35b-a3b-nvfp4/`, 46 GB,
-  and `models/qwen4-35b-a3b-q8/Qwen4-35B-A3B-Q8_0.gguf`, 59 GB) could not be deleted from here (the Drive connector
-  may only change files it created); the user deletes them in Drive.
+  and `models/qwen4-35b-a3b-q8/Qwen4-35B-A3B-Q8_0.gguf`, 59 GB) are unused; the user chose to keep them, so leave
+  them in place.
