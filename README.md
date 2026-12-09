@@ -55,7 +55,7 @@ sessions and one on the user's computer), so **read this whole section before to
     [Testing on Colab GPUs](#testing-on-colab-gpus)).
 11. **Save every result the moment it lands.** A GPU runtime can end at any time (idle guard, Colab reclaim), and
     its disk goes with it. After each model finishes, write its row to Drive
-    (`MyDrive/colab_model_server/results/`) from the runtime, then add it to `results/results.csv`, run the tests,
+    (`MyDrive/colab_model_server/bench_results/`) from the runtime, then add it to `results/results.csv`, run the tests,
     commit and push. Never keep results only on the runtime's `/content`.
 
 ### Developing
@@ -248,7 +248,7 @@ for what has run since.
 |---|---|---|---|
 | 1 | Inkling 2 Mini: Strata vs llama.cpp | `strata/inkling-2-mini-sq-20` vs `llama/inkling-2-mini-q8` | new; llama.cpp now passes `reasoning_effort: none` |
 | 2 | Hy4-Flash: Strata vs Maya | `strata/hy4-flash-sq-128` vs `maya/hy4-flash-maya-l` | new; Maya compiles ~1 h on its first start per GPU type |
-| 3 | Flash-Next | G4: `strata/flash-next-strata-iq3-s` vs `basalt/basalt-flash-next-nvfp4-dq6k` · A100: `strata/flash-next-strata-iq3-s` | G4 Basalt 273 tok/s; A100 Strata IQ3_S 167 tok/s (older Strata) |
+| 3 | Flash-Next | G4: `strata/flash-next-strata-iq3-s` vs `basalt/basalt-flash-next-nvfp4-dq6k` · A100: `strata/flash-next-strata-iq3-s` | G4 Basalt 145 tok/s (2026-12-06, Basalt v0.5.5; 273 before); A100 Strata IQ3_S 167 tok/s (older Strata) |
 | 4 | Engine retests from 15db690 | llama b12648, comfyui v0.46.2, tensorfold v1.3.4, ninfer 520d9ce6, basalt v0.5.5, strata-nvfp4 nvfp4.7 | earlier rows in `results/results.csv` |
 | 5 | Qwen4-35B-A3B per runtime (forum roundup picks) | G4: `ninfer/ninfer-qwen4-35b-a3b` vs `basalt/basalt-qwen4-35b-a3b` vs `llama/qwen4-35b-a3b-q8` · A100: `strata/qwen4-35b-a3b-strata-ultra` vs `llama/qwen4-35b-a3b-q8` · L4: `strata/qwen4-35b-a3b-strata-balanced` vs `llama/qwen4-35b-a3b-q4` | A100 llama.cpp Q8_0 + MTP 69 tok/s; forum: NInfer ~610 (5090), Basalt ~340 (PRO 6000), Strata 180-300 (16-48 GB cards) |
 | 6 | **MiniMax H3: Tela vs ComfyUI** | one notebook: `tela/tela-vs-comfyui-h3-bench` (G4, or L4) | A100 ComfyUI 2026-12-06: image 127 s cold / 4.1 s, video 129 s cold / 42 s — see the plan below |
@@ -408,3 +408,11 @@ Newest last. Every session adds a dated entry when it finishes something.
   local symlink sent `basalt-flash-next-nvfp4-dq6k` to Drive Trash on 2026-12-06), Maya gets a drafting mode the current
   release accepts, and Tailscale / cloudflared run from a local copy instead of from Drive. The 2026-11-26 A100 and L4
   retest rows were missing from `results/results.csv` and are back. All other `claude/*` branches are fully merged.
+- 2026-12-09 (cloud, audit; no GPU): Log entries the earlier sessions left out, from `results/runs/` and git:
+  2026-12-05 L4 `llama/qwen4-35b-a3b-q4` did run (45.7 tok/s decode, prefill 2,330 tok/s, cold start 98 s; commit
+  e01334f), so the 2026-12-04 "still untested" line is out of date. 2026-12-06 A100 (`results/runs/2026-12-06-a100.csv`):
+  ComfyUI MiniMax H3 image + video, Qwen-Image 2.1 bf16 + turbo, Wan 2.2 5B, and the Inkling pair, all from Hugging
+  Face. 2026-12-06 G4 (`results/runs/2026-12-06-g4.csv`): Basalt Flash-Next 145 tok/s (down from 273), and
+  **`llama/deepseek-v4.1-flash-1017-iq1s` failed to load** on llama.cpp 1579b02545 after a 233 GB download (the G4 and
+  A100 notebooks for it are still shipped). G4 Maya `hy4-flash-maya-l` 16 tok/s. Rule 11 now names the folder the code
+  actually writes (`bench_results/`, not `results/`). Full findings: thread "Audit the whole Colab LLM project".
