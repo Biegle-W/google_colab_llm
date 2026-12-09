@@ -313,8 +313,9 @@ def build_notebook(engine: str, runtime: str | None = None, model: str | None = 
         payload_cell(),
         _code([
             "import os, re, shutil, subprocess, sys",
-            "# Off, or when Drive cannot be mounted: models download straight to this runtime's disk instead of",
-            "# Drive (the usual way is a CPU runtime saving them to Drive first). Nothing is kept after the runtime stops.",
+            "# On: weights are copied to this runtime's disk from Drive when saved there, else from Hugging Face; each",
+            "# route is the other's fallback. Off, or when Drive cannot be mounted: Hugging Face only, nothing kept.",
+            "# Set os.environ[\"COLAB_LLM_WEIGHTS_FIRST\"] = \"huggingface\" to try Hugging Face before Drive.",
             "USE_DRIVE = True  # @param {type:\"boolean\"}",
             "",
             f'ENGINE   = "{engine}"  # locked for this notebook',
@@ -403,6 +404,9 @@ def build_notebook(engine: str, runtime: str | None = None, model: str | None = 
             "# The ONE model this session downloads to Drive and serves. Nothing else is fetched.",
             (f"MODEL = \"{model}\"  # this notebook's model (notebooks/<runtime>/<engine>/<model>.ipynb)" if model
              else f"MODEL = \"recommended\"  # @param {json.dumps(_model_choices(engine))}"),
+            "if \"A100\" in G[\"name\"] and VRAM < 70:",
+            "    raise SystemExit(\"This is the 40 GB A100. These notebooks need the 80 GB one: Runtime -> Disconnect \"",
+            "                     \"and delete runtime now, then pick A100 with High-RAM.\")",
             *([f"if PLAN[\"band\"] != \"{rt['band']}\":",
                f"    print(\"Note: this notebook is meant for the {rt['label']} runtime; this one is\", G[\"name\"])"]
               if model else []),

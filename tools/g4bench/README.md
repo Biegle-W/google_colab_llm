@@ -6,7 +6,8 @@ straight from Hugging Face (no Drive). Started from a G4 notebook's code cell 1 
     import subprocess; subprocess.run("cd /content && git clone -q --depth 1 -b <branch> https://github.com/Biegle-W/google_colab_llm.git g4bench_repo && cp -r g4bench_repo/tools/g4bench /content/", shell=True)
     subprocess.Popen("cd /content && git clone -q --depth 1 -b main https://github.com/Biegle-W/google_colab_llm.git repo_main && nohup python3 -u g4bench/bgbuild.py > bgbuild.log 2>&1 &", shell=True)
 
-Cell 1 must also run `exec(open("/content/g4bench/fixcat.py").read())` (Qwen4 GGUFs are now 3 shards on HF).
+`fixcat.py` is no longer needed: main's catalog names the Qwen4 shards. `g4queue.py` is the 2026-12-05 queue (it still adds
+Basalt's first Qwen4 pack); for the next G4 run, use the planned test block in the main README. Clone `-b main`.
 
 then, once the notebook's own hub is up, `exec(open('/content/g4bench/g4queue.py').read())` in a new cell.
 

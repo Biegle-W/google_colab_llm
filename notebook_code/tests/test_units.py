@@ -1223,7 +1223,7 @@ class SingleModelSelection(unittest.TestCase):
         block = cfg[cfg.index("# The ONE model"):cfg.index("PREFETCH = [MODEL]") + len("PREFETCH = [MODEL]")]
         block = block.replace('MODEL = "recommended"', f"MODEL = {model!r}", 1)
         all_ = catalog.load()
-        ns = {"catalog": catalog, "ENGINE": engine, "VRAM": vram, "RAM_GB": None, "DISK_GB": None, "ARCH": arch,
+        ns = {"catalog": catalog, "ENGINE": engine, "VRAM": vram, "G": {"name": "fake"}, "RAM_GB": None, "DISK_GB": None, "ARCH": arch,
               "ENTRIES": catalog.for_engines(all_, [engine]),
               "PLAN": recommend.for_engine(engine, vram, all_, arch=arch)}
         exec(block, ns)
@@ -1802,29 +1802,62 @@ class ReadFromDrive(unittest.TestCase):
         e.update(kw)
         return e
 
-    def test_ram_model_is_read_from_drive(self):
+    def test_ram_model_is_copied_to_local_disk_before_loading(self):
         st = self.store()
-        path = st.resolve(self.entry())
-        self.assertEqual(path, st.drive_path(self.entry()) / "model.gguf")
-        self.assertFalse(st.local_path(self.entry()).exists())                  # nothing copied locally
+        path = st.resolve(self.entry())                                           # nothing anywhere: Hugging Face
+        self.assertEqual(path, st.local_path(self.entry()) / "model.gguf")
+        self.assertTrue(path.is_file() and not path.is_symlink())
+        st.wait_for_drive_copies()
+        self.assertTrue(is_complete(st.drive_path(self.entry())))                 # kept on Drive for next time
+        shutil.rmtree(st.local_path(self.entry()))                                # a new runtime
         self.fetched.clear()
+        path = st.resolve(self.entry())
+        self.assertEqual(self.fetched, [])                                        # copied from Drive, not HF
+        self.assertTrue(path.is_file() and not path.is_symlink())                 # never read off the mount
+
+    def test_hugging_face_first_when_asked_and_drive_as_its_fallback(self):
+        st = self.store()
         st.resolve(self.entry())
-        self.assertEqual(self.fetched, [])                                        # next run: Drive only
+        st.wait_for_drive_copies()
+        shutil.rmtree(st.local_path(self.entry()))
+        self.fetched.clear()
+        with mock.patch.dict(os.environ, {"COLAB_LLM_WEIGHTS_FIRST": "huggingface"}):
+            st.resolve(self.entry())
+            self.assertTrue(self.fetched)                                         # Hugging Face went first
+            shutil.rmtree(st.local_path(self.entry()))
+            self.fetched.clear()
+
+            def fail(*a, **k):
+                raise RuntimeError("429 Too Many Requests")
+            orig = st.download_to_drive
+            st.download_to_drive = lambda e, **kw: orig(e, lister=self.lister, fetch=fail, **kw)
+            path = st.resolve(self.entry())                                       # Drive, at once
+        self.assertTrue(path.is_file())
+
+    def test_hugging_face_failure_without_a_drive_copy_says_so(self):
+        st = self.store()
+
+        def fail(*a, **k):
+            raise RuntimeError("429 Too Many Requests")
+        orig = ModelStore.download_to_drive
+        st.download_to_drive = lambda e, **kw: orig(st, e, lister=self.lister, fetch=fail, **kw)
+        with self.assertRaisesRegex(StoreError, "no saved copy"):
+            st.resolve(self.entry())
 
     def test_streamed_files_copied_rest_linked_every_run(self):
         e = self.entry(resident_gb=50e-9, stream_files=["engram/*"])           # 85 bytes, 50 resident
         self.assertTrue(catalog.streams_from_disk(e))
         st = self.store()
-        path = st.resolve(e)
+        st.resolve(e)                                                             # first: all of it from HF
+        st.wait_for_drive_copies()
         local = st.local_path(e)
+        shutil.rmtree(local)                                                      # a new runtime: local disk is empty
+        path = st.resolve(e)
         self.assertEqual(path, local / "model.gguf")
         self.assertTrue((local / "model.gguf").is_symlink())                      # not streamed: from Drive
         for rel in ("engram/table-1.bin", "engram/table-1.map"):                 # streamed weights + their map
             self.assertTrue((local / rel).is_file() and not (local / rel).is_symlink())
         self.assertTrue(is_complete(local))
-        shutil.rmtree(local)                                                      # a new runtime: local disk is empty
-        st.resolve(e)
-        self.assertTrue((local / "engram/table-1.bin").is_file())
 
     def test_streamed_without_patterns_copies_everything(self):
         e = self.entry(disk_stream=True)
@@ -2786,8 +2819,8 @@ class WarmReadBeforeMmapEngines(unittest.TestCase):
             orig = st.warm_read
             st.warm_read = lambda entry, drive: calls.append(drive) or orig(entry, drive)
             path = st.resolve(e)
-            self.assertEqual(str(path), str(d / "m.basalt"))
-            self.assertEqual(calls, [d])
+            self.assertEqual(str(path), str(st.local_path(e) / "m.basalt"))   # copied to local disk first
+            self.assertEqual(calls, [])
             orig(e, d, chunk=4096, workers=3)
             self.assertEqual(st.progress["b"]["done_bytes"], 301_000)   # slices cover every byte exactly once
             by = catalog.by_id(catalog.load())
@@ -3419,7 +3452,7 @@ class H3Bench(unittest.TestCase):
             def drive_path(self, entry):
                 return self.root / entry["id"]
 
-            def download_to_drive(self, entry, staging=None):
+            def download_to_drive(self, entry, staging=None, fast=False):
                 self.calls += 1
                 if self.fail:
                     raise RuntimeError("429 rate limited")

@@ -200,7 +200,7 @@ Notebooks mount Google Drive and keep **all durable state** under `MyDrive/colab
 | `logs/` | `install.log`, `hub.log`, `tailscaled.log`, engine logs in `logs/engines/` |
 | `outputs/images/`, `outputs/chat/`, `outputs/status/` | Generation results and status snapshots |
 
-A model is downloaded from Hugging Face straight to Drive, once. A model that fits in VRAM + RAM is then read directly from Drive every session (llama.cpp reads it with `--no-mmap` and vLLM with `--safetensors-load-strategy eager`, so the mount is read sequentially). A model that streams weights from SSD during inference (the DeepSeek Engram packs, a GGUF larger than memory) gets its streamed files copied from Drive to the runtime's local disk every session, with the rest read from Drive. Measured on Colab: the first read from Drive runs at about 77 MB/s (23.7 GB in 5 min), and Colab's Drive client caches what it reads on the runtime's local disk (22.6 GB of that 23.7 GB file), so a Drive-read model still occupies local disk and fit checks count it. The first run asks you to authorize Drive access. Set `REFRESH_WHEELS` / `REBUILD_LLAMA` in Drive settings to force updates.
+Every session copies the model to the runtime's local disk before the engine loads it (reading weights off the Drive mount was too slow for some engines' startup timeouts). The copy comes from Drive when the model is saved there, otherwise from Hugging Face; when one route fails the other is tried at once, and a Hugging Face rate limit gets one 30 s retry, never a long wait (set `COLAB_LLM_WEIGHTS_FIRST=huggingface` to try Hugging Face first). A model fetched from Hugging Face is saved to Drive in the background when the local disk has room for it. A model that streams weights from SSD during inference (the DeepSeek Engram packs, a GGUF larger than memory) and is saved on Drive gets only its streamed files copied, with the rest linked from Drive. Fill Drive ahead of time on a CPU runtime (`notebooks/cpu/prepare_cpu.ipynb`), which waits out rate limits instead. The first run asks you to authorize Drive access. Set `REFRESH_WHEELS` / `REBUILD_LLAMA` in Drive settings to force updates.
 
 ## Remote access
 Cell 6 asks how you want to connect to the notebook's model (type a number; Enter keeps your last answer), so nothing in the notebook is edited:
@@ -249,7 +249,7 @@ for what has run since.
 | 1 | Inkling 2 Mini: Strata vs llama.cpp | `strata/inkling-2-mini-sq-20` vs `llama/inkling-2-mini-q8` | new; llama.cpp now passes `reasoning_effort: none` |
 | 2 | Hy4-Flash: Strata vs Maya | `strata/hy4-flash-sq-128` vs `maya/hy4-flash-maya-l` | new; Maya compiles ~1 h on its first start per GPU type |
 | 3 | Flash-Next | G4: `strata/flash-next-strata-iq3-s` vs `basalt/basalt-flash-next-nvfp4-dq6k` · A100: `strata/flash-next-strata-iq3-s` | G4 Basalt 145 tok/s (2026-12-06, Basalt v0.5.5; 273 before); A100 Strata IQ3_S 167 tok/s (older Strata) |
-| 4 | Engine retests from 15db690 | llama b12648, comfyui v0.46.2, tensorfold v1.3.4, ninfer 520d9ce6, basalt v0.5.5, strata-nvfp4 nvfp4.7 | earlier rows in `results/results.csv` |
+| 4 | Engine retests from 15db690 | llama b12648, comfyui v0.46.2, tensorfold v1.3.4, ninfer 520d9ce6, basalt v0.5.5, strata-nvfp4 nvfp4.7 (the pins have moved on since: retest at the versions in `notebook_code/engine_versions.json`) | earlier rows in `results/results.csv` |
 | 5 | Qwen4-35B-A3B per runtime (forum roundup picks) | G4: `ninfer/ninfer-qwen4-35b-a3b` vs `basalt/basalt-qwen4-35b-a3b` vs `llama/qwen4-35b-a3b-q8` · A100: `strata/qwen4-35b-a3b-strata-ultra` vs `llama/qwen4-35b-a3b-q8` · L4: `strata/qwen4-35b-a3b-strata-balanced` vs `llama/qwen4-35b-a3b-q4` | A100 llama.cpp Q8_0 + MTP 69 tok/s; forum: NInfer ~610 (5090), Basalt ~340 (PRO 6000), Strata 180-300 (16-48 GB cards) |
 | 6 | **MiniMax H3: Tela vs ComfyUI** | one notebook: `tela/tela-vs-comfyui-h3-bench` (G4, or L4) | A100 ComfyUI 2026-12-06: image 127 s cold / 4.1 s, video 129 s cold / 42 s — see the plan below |
 
@@ -416,3 +416,12 @@ Newest last. Every session adds a dated entry when it finishes something.
   **`llama/deepseek-v4.1-flash-1017-iq1s` failed to load** on llama.cpp 1579b02545 after a 233 GB download (the G4 and
   A100 notebooks for it are still shipped). G4 Maya `hy4-flash-maya-l` 16 tok/s. Rule 11 now names the folder the code
   actually writes (`bench_results/`, not `results/`). Full findings: thread "Audit the whole Colab LLM project".
+- 2026-12-09 (cloud, audit fixes; no GPU): **weights are always copied to the runtime's local disk before loading**
+  (`store.resolve`): from Drive when saved there, otherwise from Hugging Face, and each route is the other's automatic
+  fallback (`COLAB_LLM_WEIGHTS_FIRST=huggingface` puts Hugging Face first). On a GPU a Hugging Face 429 gets one 30 s
+  retry, then the other route at once (model notebooks and the Tela bench); before, it was waited out for up to 35 min.
+  The CPU prepare path still waits rate limits out. A model fetched from Hugging Face is saved to Drive in the
+  background only when the local disk has room. Model notebooks now stop on a 40 GB A100. `tools/g4bench` notes
+  updated (`fixcat.py` obsolete). Still open, waiting on the user: Drive consent click on GPU runs, the DeepSeek
+  notebooks (llama.cpp failed on G4; Strata pin is past the last DeepSeek-capable release), notebooks for G4 NInfer
+  Flash-Next and HyperQwen MTP, the Drive gaps and the two superseded Drive files.

@@ -51,7 +51,7 @@ g4,Strata,hy4-flash-sq-128,chat,92,38.9,2996,8.35,916,,,2026-12-05
 g4,NInfer,ninfer-qwen3.8-flash-next,chat,13126,0.25,3203,175.1,143,,,2026-12-05
 g4,Strata NVFP4,strata-nvfp4-flash-next-gptq,chat,611,6.06,3243,96.9,425,,,2026-12-05
 l4,llama.cpp,qwen4-35b-a3b-q4,chat,2330,,3203,45.7,98,,,2026-12-05
-g4,Maya,hy4-flash-maya-l,chat,66,65.7,2996,16.1,,,,2026-12-05
+g4,Maya,hy4-flash-maya-l,chat,66,65.7,2996,16.1,,,,2026-12-06
 a100,Strata,inkling-2-mini-sq-20,chat,3094,1.13,3503,77,425,,,2026-11-26
 a100,llama.cpp,inkling-2-mini-q8,chat,1028,3.54,3640,40,315,,,2026-11-26
 a100,TensorFold,qwen3.8-27b-exl3-2bpw,chat,592,5.53,3276,71,224,,,2026-11-26

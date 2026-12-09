@@ -1,8 +1,11 @@
-"""Model files live on Google Drive; the Colab VM's local disk holds only what streams from SSD.
+"""Model files: Hugging Face and Google Drive are each other's fallback; engines read from the runtime's local disk.
 
-Models are downloaded from Hugging Face straight to Drive once. A model that fits in VRAM + RAM is then
-read directly from the Drive mount (resolve()); a model that streams part of its weights from disk during
-inference gets those files copied to the runtime's local disk every run, with the rest linked from Drive.
+A GPU session copies a model to the runtime's local disk before the engine loads it (resolve()): reading weights
+straight off the Drive mount is too slow for some engines' startup timeouts. The source is Drive when the model is
+saved there (COLAB_LLM_WEIGHTS_FIRST=huggingface turns that round) and Hugging Face otherwise; when the first route
+fails (a Hugging Face rate limit included, after one short retry) the other is tried at once. A model that streams
+part of its weights from disk and is saved on Drive gets only its streamed files copied, the rest linked from Drive.
+Drive copies are made on a CPU runtime (download_to_drive, notebooks/cpu/prepare_cpu.ipynb).
 A marker file written last makes copies atomic: a half-copied model is never mistaken for a complete one.
 """
 import fcntl
@@ -59,6 +62,25 @@ def hf_list_files(repo, token=None):
 
 
 RATE_LIMIT_WAITS = (60, 120, 240, 480, 600, 600)   # Hugging Face answers 429 to bursts of anonymous downloads
+# On a GPU runtime a rate limit is not waited out: one short retry, then the other route (or a clear error).
+GPU_RATE_LIMIT_WAITS = (30,)
+
+
+def gpu_fetch(repo, path, dest, token=None):
+    return hf_fetch_file(repo, path, dest, token, waits=GPU_RATE_LIMIT_WAITS)
+
+
+def link_or_copy(src, dst, on_bytes=None):
+    """Move a staged file into place on the same disk without a second copy (copier for local downloads)."""
+    Path(dst).parent.mkdir(parents=True, exist_ok=True)
+    try:
+        if Path(dst).exists():
+            Path(dst).unlink()
+        os.link(src, dst)
+        if on_bytes:
+            on_bytes(Path(dst).stat().st_size)
+    except OSError:
+        copy_file_atomic(src, dst, on_bytes)
 
 
 def is_rate_limited(error):
@@ -377,20 +399,28 @@ class ModelStore:
         for t in self._threads:
             t.join()
 
-    def download_to_drive(self, entry, staging=None, lister=hf_list_files, fetch=hf_fetch_file, copier=None):
+    def download_to_drive(self, entry, staging=None, lister=hf_list_files, fetch=None, copier=None, dest=None,
+                          fast=False):
         """Download a model straight to Drive one file at a time; local disk only holds two files at once.
 
         For preparing models on a small CPU runtime. Files already on Drive with the right size are skipped,
-        so an interrupted run (or Drive's daily upload limit) resumes where it stopped."""
-        drive = self.drive_path(entry)
+        so an interrupted run (or Drive's daily upload limit) resumes where it stopped.
+        `dest`: another folder to fill the same way (a GPU runtime's local disk). `fast`: on a GPU runtime, retry
+        a Hugging Face rate limit once, briefly, instead of waiting it out (the caller has a fallback or stops)."""
+        fetch = fetch or (gpu_fetch if fast else hf_fetch_file)
+        to_drive = dest is None
+        drive = self.drive_path(entry) if to_drive else Path(dest)
         if entry_complete(drive, entry):
-            self.log(f"[store] {entry['id']}: already on Drive")
+            self.log(f"[store] {entry['id']}: already {'on Drive' if to_drive else 'downloaded'}")
             return drive
         if entry.get("engine_download"):
             raise StoreError(f"{entry['id']} is downloaded by {entry['backend']} itself on first start; "
                              "prepare it on the GPU runtime")
         if self.downloader is not hf_download and lister is hf_list_files:
             # A custom whole-repo downloader (tests, mirrors): fetch locally, save to Drive, drop the local copy.
+            if not to_drive:
+                self._download(entry, drive)
+                return drive
             self._download(entry, self.local_path(entry))
             self.save_to_drive(entry)
             shutil.rmtree(self.local_path(entry), ignore_errors=True)
@@ -426,7 +456,7 @@ class ModelStore:
         need = max(0, sum(local_pending[:2]) - staged) / 1e9 + 1
         if free_bytes / 1e9 < need:
             raise StoreError(f"{entry['id']}: local disk needs {need:.0f} GB free for the next files")
-        copier = copier or copy_file_atomic
+        copier = copier or (copy_file_atomic if to_drive else link_or_copy)
         pending = None                                    # (thread, local file): copy overlaps the next download
 
         def finish(job):
@@ -475,8 +505,8 @@ class ModelStore:
         (drive / marker_for(entry)).write_text(json.dumps({"repo": entry["repo"], "files": files}))
         if entry.get("model_file") and not (drive / entry["model_file"]).is_file():
             raise StoreError(f"{entry['model_file']} was not found in {entry['repo']}")
-        self.progress[entry["id"]]["phase"] = "on Drive"
-        self.log(f"[store] {entry['id']}: saved to Drive")
+        self.progress[entry["id"]]["phase"] = "on Drive" if to_drive else "ready"
+        self.log(f"[store] {entry['id']}: " + ("saved to Drive" if to_drive else f"downloaded to {drive}"))
         return drive
 
     def _fetch_direct(self, entry, repo, path, size, drive, rel, fetch, copier):
@@ -497,39 +527,71 @@ class ModelStore:
             wait(size, start, os.path.basename(rel))
 
     def resolve(self, entry, protect=()):
-        """Where the engine reads the model this session.
+        """Where the engine reads the model this session: always the runtime's local disk.
 
-        VRAM + RAM models: straight from Drive (downloaded there first if missing), nothing local.
-        SSD-streamed models: their streamed files (`stream_files`, default all) copied to local disk every
-        run, the rest symlinked from Drive, so the engine still sees one directory."""
+        Hugging Face and Drive are each other's fallback. Drive goes first when it holds the complete model
+        (COLAB_LLM_WEIGHTS_FIRST=huggingface: Hugging Face first), and the other route is tried at once when the
+        first fails. A rate limit is retried once, briefly (GPU_RATE_LIMIT_WAITS), never waited out.
+        SSD-streamed models saved on Drive: their streamed files (`stream_files`, default all) are copied to local
+        disk, the rest linked from Drive, so the engine still sees one directory."""
         from . import catalog
         if entry.get("engine_download"):
             return self.ensure_local(entry, protect=protect)     # the engine fetches these itself
         drive = self.drive_path(entry)
-        if not entry_complete(drive, entry):
-            if entry_complete(self.local_path(entry), entry):              # downloaded locally by an older version
-                self.save_to_drive(entry)
-            else:
+        if os.environ.get("COLAB_LLM_NO_DRIVE") == "1":
+            # No Drive (the notebook fell back to a local folder): download into it and read the files in place.
+            if not entry_complete(drive, entry):
                 try:
-                    self.download_to_drive(entry, staging=self.local_root / ".staging" / weights_dir(entry))
+                    self.download_to_drive(entry, staging=self.local_root / ".staging" / weights_dir(entry), fast=True)
                 except Exception as e:
-                    if os.environ.get("COLAB_LLM_NO_DRIVE") != "1":
-                        raise
-                    # Hugging Face and Drive are each other's fallback: without Drive, say how to switch.
                     raise StoreError(f"{entry['id']}: the Hugging Face download failed ({e}). The model may already "
                                      "be saved on Drive (notebooks/cpu/prepare_cpu.ipynb puts it there): tick "
                                      "USE_DRIVE in cell 1 and run all again; Drive asks for your consent once.") from e
-        if os.environ.get("COLAB_LLM_NO_DRIVE") == "1":
-            # No Drive (the notebook fell back to a local folder): the files are already on this runtime's
-            # disk, so the engine reads them in place; no cache warm-up and no second local copy.
             self._set(entry, "on local disk", entry["size_gb"] * 1e9)
             return self.model_path(entry, base=drive)
-        if not catalog.streams_from_disk(entry):
-            if entry.get("warm_read", entry["backend"] in WARM_READ_BACKENDS):
-                self.warm_read(entry, drive)
-            self._set(entry, "reading from Drive", entry["size_gb"] * 1e9)
-            return self.model_path(entry, base=drive)
-        return self._stage_streamed(entry, drive, protect)
+        local = self.local_path(entry)
+        if entry_complete(local, entry):
+            self.touch(entry)
+            return self.model_path(entry)
+        on_drive = entry_complete(drive, entry)
+        if on_drive and catalog.streams_from_disk(entry):
+            return self._stage_streamed(entry, drive, protect)
+
+        def from_drive():
+            if not entry_complete(drive, entry):
+                raise StoreError("not saved on Drive")
+            self.evict_for(entry, protect)
+            self._copy_tree(entry, drive, local, "copying from Drive to local disk")
+
+        def from_hf():
+            self.evict_for(entry, protect)
+            self.download_to_drive(entry, staging=self.local_root / ".staging" / weights_dir(entry), dest=local,
+                                   fast=True)
+        hf_first = os.environ.get("COLAB_LLM_WEIGHTS_FIRST", "").lower() in ("huggingface", "hf")
+        routes = [from_hf, from_drive] if (hf_first or not on_drive) else [from_drive, from_hf]
+        lock = self._lock(entry)
+        try:
+            try:
+                routes[0]()
+            except Exception as first:
+                name = routes[0].__name__[5:]
+                if routes[1] is from_drive and not entry_complete(drive, entry):
+                    raise StoreError(f"{entry['id']}: the Hugging Face download failed ({first}) and Drive has no "
+                                     "saved copy (notebooks/cpu/prepare_cpu.ipynb puts one there)") from first
+                self.log(f"[store] {entry['id']}: {name} failed ({first}); trying {routes[1].__name__[5:]} instead")
+                try:
+                    routes[1]()
+                except Exception as second:
+                    raise StoreError(f"{entry['id']}: no weights: {first}; then {second}") from second
+        finally:
+            fcntl.flock(lock, fcntl.LOCK_UN)
+            lock.close()
+        if not entry_complete(drive, entry) and self.free_gb() >= entry["size_gb"] + self.min_free_gb + 10:
+            # Fetched from Hugging Face: keep a Drive copy for later sessions, in the background, only when the
+            # local disk has room for the Drive client's cache of it (the engine is never kept waiting).
+            self._drive_copy_async(entry)
+        self.touch(entry)
+        return self.model_path(entry)
 
     def warm_read(self, entry, drive, chunk=64 * 1024 * 1024, workers=4):
         """Read the model's files once, start to finish, before the engine starts.

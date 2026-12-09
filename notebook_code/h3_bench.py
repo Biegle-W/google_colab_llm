@@ -249,7 +249,7 @@ def fetch_weights(entry, hf_store, drive_store=None, prefer="huggingface", log=p
         return "already on disk", 0
 
     def from_hf():
-        hf_store.download_to_drive(entry, staging=hf_store.local_root / ".staging" / dest.name)
+        hf_store.download_to_drive(entry, staging=hf_store.local_root / ".staging" / dest.name, fast=True)
         return "HF"
 
     def from_drive():
