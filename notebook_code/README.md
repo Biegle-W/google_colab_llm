@@ -117,8 +117,8 @@ sessions (VRAM, RAM, disk, including the A100's 369 GB NVMe scratch disk) and is
 Notebooks not yet run on their GPU runtime (no row in `results/results.csv`):
 
 - **L4 (RTX 4070 Ti class, 24 GB):** `strata/qwen4-35b-a3b-strata-balanced`, `tela/tela-minimax-h3-image-int4-l4`, `tela/tela-minimax-h3-int4-l4`, `tela/tela-minimax-h3-l4`.
-- **A100 80 GB (High-RAM):** `diffusers/flux-schnell`, `llama/deepseek-v4.1-flash-1017-iq1s`, `maya/deepseek-maya-xs`, `maya/glm-maya-s`, `strata/deepseek-strata-ist-1.75`, `strata/deepseek-strata-ist-2.00`, `strata/qwen4-35b-a3b-strata-ultra`.
-- **G4 (RTX PRO 6000 Blackwell, 96 GB):** `basalt/basalt-qwen4-35b-a3b`, `comfyui/flux3-klein-comfy`, `comfyui/minimax-h3-g4-comfy`, `comfyui/minimax-h3-image-g4-comfy`, `comfyui/qwen-image-2.1-bf16-comfy`, `comfyui/qwen-image-2.1-turbo-bf16-comfy`, `comfyui/wan22-5b-comfy`, `diffusers/flux-schnell`, `llama/deepseek-v4.1-flash-1017-iq1s`, `strata/deepseek-strata-ist-1.75`, `tela/tela-minimax-h3-g4`, `tela/tela-minimax-h3-image-g4`, `tela/tela-minimax-h3-image-nvfp4-g4`, `tela/tela-minimax-h3-nvfp4-g4`.
+- **A100 80 GB (High-RAM):** `diffusers/flux-schnell`, `maya/deepseek-maya-xs`, `maya/glm-maya-s`, `strata/qwen4-35b-a3b-strata-ultra`.
+- **G4 (RTX PRO 6000 Blackwell, 96 GB):** `basalt/basalt-qwen4-35b-a3b`, `comfyui/flux3-klein-comfy`, `comfyui/minimax-h3-g4-comfy`, `comfyui/minimax-h3-image-g4-comfy`, `comfyui/qwen-image-2.1-bf16-comfy`, `comfyui/qwen-image-2.1-turbo-bf16-comfy`, `comfyui/wan22-5b-comfy`, `diffusers/flux-schnell`, `tela/tela-minimax-h3-g4`, `tela/tela-minimax-h3-image-g4`, `tela/tela-minimax-h3-image-nvfp4-g4`, `tela/tela-minimax-h3-nvfp4-g4`.
 
 <!-- UNTESTED:END -->
 

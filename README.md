@@ -54,9 +54,10 @@ sessions and one on the user's computer), so **read this whole section before to
 10. **Get runtimes with the Colab CLI by default**; use the Colab website only when the CLI does not work (see
     [Testing on Colab GPUs](#testing-on-colab-gpus)).
 11. **Save every result the moment it lands.** A GPU runtime can end at any time (idle guard, Colab reclaim), and
-    its disk goes with it. After each model finishes, write its row to Drive
-    (`MyDrive/colab_model_server/bench_results/`) from the runtime, then add it to `results/results.csv`, run the tests,
-    commit and push. Never keep results only on the runtime's `/content`.
+    its disk goes with it. After each model finishes, get its row off the runtime: run `tools/pull_results.py
+    --session <name>` on the Mac for the whole run (it copies results and samples over the Colab CLI every minute,
+    no Drive click), and Drive (`MyDrive/colab_model_server/bench_results/`) too when it is mounted. Then add the row
+    to `results/results.csv`, run the tests, commit and push. Never keep results only on the runtime's `/content`.
 
 ### Developing
 
@@ -144,17 +145,20 @@ Measured with the notebooks' hub on real Colab runtimes, one request at a time; 
 |---|---|---|---|---|---|
 | Basalt | `basalt-flash-next-nvfp4-dq6k` | 955 tok/s | 3.34 s | 145 tok/s | 4.1 min |
 | HyperQwen | `hyperqwen-qwen3.8-27b-dflash2` | 4,807 tok/s | 0.68 s | 147 tok/s | 87 s |
+| HyperQwen | `hyperqwen-qwen3.8-27b-mtp` | 25,014 tok/s | 0.13 s | 149 tok/s | 1.5 min |
 | llama.cpp | `inkling-2-mini-q8` | 4,452 tok/s | 0.78 s | 112 tok/s | 65 s |
 | llama.cpp | `qwen4-35b-a3b-q8` | 7,358 tok/s | 0.43 s | 134 tok/s | 6 s |
 | Maya | `glm-maya-s` | next run | next run | 77 tok/s | 25 min |
 | Maya | `hy4-flash-maya-l` | 66 tok/s | 65.70 s | 16 tok/s | not recorded |
+| NInfer | `ninfer-qwen3.8-flash-next` | next run | next run | 66 tok/s | not recorded |
+| NInfer | `ninfer-qwen3.8-flash-next` | 13,126 tok/s | 0.25 s | 175 tok/s | 2.4 min |
 | NInfer | `ninfer-qwen4-35b-a3b` | 34,670 tok/s | 0.09 s | 360 tok/s | 38 s |
 | SGLang | `qwen3.8-27b-w4a16-sglang` | 4,684 tok/s | 0.73 s | 78 tok/s | 3.8 min |
 | Strata | `flash-next-strata-iq3-s` | 187 tok/s | 22.12 s | 110 tok/s | 3.5 min |
 | Strata | `hy4-flash-sq-128` | 92 tok/s | 38.90 s | 8 tok/s | 15.3 min |
 | Strata | `inkling-2-mini-sq-20` | 12,776 tok/s | 0.28 s | 164 tok/s | 2.2 min |
 
-Tested, but no notebook in `notebooks/` runs them: either dropped (another engine or quant ran the same model faster on that GPU, or the model predates June 2026) or not made yet. All runs stay in the CSV; the latest run is shown: L4 llama.cpp `nemotron-3.5-bolt-74b-iq2` (38 tok/s, 2026-11-10), L4 llama.cpp `qwen3.8-27b-q4` (15 tok/s, 2026-11-10), L4 Strata `flash-next-strata-q2` (46 tok/s, 2026-11-10), L4 Strata `flash-next-swift-iq2-xs` (55 tok/s, 2026-11-10), L4 Strata `qwen36-strata-q4` (55 tok/s, 2026-11-10), L4 vLLM `qwen3-14b-fp8` (17 tok/s, 2026-11-10), L4 vLLM `qwen3.8-27b-w4a16` (16 tok/s, 2026-11-10), A100 HyperQwen `hyperqwen-qwen3.8-27b-batch` (66 tok/s, 2026-11-11), A100 llama.cpp `nemotron-3.5-bolt-74b-iq2` (79 tok/s, 2026-11-10), G4 NInfer `ninfer-qwen3.8-27b-nvfp4` (187 tok/s, 2026-11-07), G4 NInfer `ninfer-qwen3.8-flash-next` (175 tok/s, 2026-12-05), G4 Strata NVFP4 `strata-nvfp4-flash-next-gptq` (97 tok/s, 2026-12-05), A100 Diffusers `qwen-image-2.1` (next run, 2026-11-11), A100 llama.cpp `sage-a1.5-q4` (134 tok/s, 2026-11-11), A100 llama.cpp `qwen3.8-27b-q8` (39 tok/s, 2026-11-11), A100 vLLM `qwen3.8-27b-fp8` (48 tok/s, 2026-11-11), G4 Basalt `basalt-qwen4-35b-a3b-nvfp4` (313 tok/s, 2026-12-05), G4 HyperQwen `hyperqwen-qwen3.8-27b-mtp` (149 tok/s, 2026-12-05).
+Tested, but no notebook in `notebooks/` runs them: either dropped (another engine or quant ran the same model faster on that GPU, or the model predates June 2026) or not made yet. All runs stay in the CSV; the latest run is shown: L4 llama.cpp `nemotron-3.5-bolt-74b-iq2` (38 tok/s, 2026-11-10), L4 llama.cpp `qwen3.8-27b-q4` (15 tok/s, 2026-11-10), L4 Strata `flash-next-strata-q2` (46 tok/s, 2026-11-10), L4 Strata `flash-next-swift-iq2-xs` (55 tok/s, 2026-11-10), L4 Strata `qwen36-strata-q4` (55 tok/s, 2026-11-10), L4 vLLM `qwen3-14b-fp8` (17 tok/s, 2026-11-10), L4 vLLM `qwen3.8-27b-w4a16` (16 tok/s, 2026-11-10), A100 HyperQwen `hyperqwen-qwen3.8-27b-batch` (66 tok/s, 2026-11-11), A100 llama.cpp `nemotron-3.5-bolt-74b-iq2` (79 tok/s, 2026-11-10), G4 NInfer `ninfer-qwen3.8-27b-nvfp4` (187 tok/s, 2026-11-07), G4 Strata NVFP4 `strata-nvfp4-flash-next-gptq` (97 tok/s, 2026-12-05), A100 Diffusers `qwen-image-2.1` (next run, 2026-11-11), A100 llama.cpp `sage-a1.5-q4` (134 tok/s, 2026-11-11), A100 llama.cpp `qwen3.8-27b-q8` (39 tok/s, 2026-11-11), A100 vLLM `qwen3.8-27b-fp8` (48 tok/s, 2026-11-11), G4 Basalt `basalt-qwen4-35b-a3b-nvfp4` (313 tok/s, 2026-12-05).
 
 <!-- RESULTS:END -->
 
@@ -248,7 +252,7 @@ for what has run since.
 |---|---|---|---|
 | 1 | Inkling 2 Mini: Strata vs llama.cpp | `strata/inkling-2-mini-sq-20` vs `llama/inkling-2-mini-q8` | new; llama.cpp now passes `reasoning_effort: none` |
 | 2 | Hy4-Flash: Strata vs Maya | `strata/hy4-flash-sq-128` vs `maya/hy4-flash-maya-l` | new; Maya compiles ~1 h on its first start per GPU type |
-| 3 | Flash-Next | G4: `strata/flash-next-strata-iq3-s` vs `basalt/basalt-flash-next-nvfp4-dq6k` · A100: `strata/flash-next-strata-iq3-s` | G4 Basalt 145 tok/s (2026-12-06, Basalt v0.5.5; 273 before); A100 Strata IQ3_S 167 tok/s (older Strata) |
+| 3 | Flash-Next | G4: `strata/flash-next-strata-iq3-s` vs `basalt/basalt-flash-next-nvfp4-dq6k` vs `ninfer/ninfer-qwen3.8-flash-next` · A100: `strata/flash-next-strata-iq3-s` | G4 Basalt 145 tok/s (2026-12-06, Basalt v0.5.5; 273 before); A100 Strata IQ3_S 167 tok/s (older Strata) |
 | 4 | Engine retests from 15db690 | llama b12648, comfyui v0.46.2, tensorfold v1.3.4, ninfer 520d9ce6, basalt v0.5.5, strata-nvfp4 nvfp4.7 (the pins have moved on since: retest at the versions in `notebook_code/engine_versions.json`) | earlier rows in `results/results.csv` |
 | 5 | Qwen4-35B-A3B per runtime (forum roundup picks) | G4: `ninfer/ninfer-qwen4-35b-a3b` vs `basalt/basalt-qwen4-35b-a3b` vs `llama/qwen4-35b-a3b-q8` · A100: `strata/qwen4-35b-a3b-strata-ultra` vs `llama/qwen4-35b-a3b-q8` · L4: `strata/qwen4-35b-a3b-strata-balanced` vs `llama/qwen4-35b-a3b-q4` | A100 llama.cpp Q8_0 + MTP 69 tok/s; forum: NInfer ~610 (5090), Basalt ~340 (PRO 6000), Strata 180-300 (16-48 GB cards) |
 | 6 | **MiniMax H3: Tela vs ComfyUI** | one notebook: `tela/tela-vs-comfyui-h3-bench` (G4, or L4) | A100 ComfyUI 2026-12-06: image 127 s cold / 4.1 s, video 129 s cold / 42 s — see the plan below |
@@ -324,6 +328,10 @@ What to watch, because no GPU has run any of it yet:
 
 ### Recording results
 
+- While a GPU test runs, keep `python3 tools/pull_results.py --session <name>` running on the Mac (the runtime's name in
+  `colab sessions`; a browser-started runtime is attached as described in project memory / the Log). It writes
+  `results/runs/raw/*.jsonl` and `results/samples/incoming/` locally every minute and stops when the runtime is gone, so
+  a GPU test never needs the Drive consent click: untick `USE_DRIVE` in the notebook for Claude's test runs.
 - Add one row per run to `results/results.csv` (columns: runtime,engine,model,kind,prefill_tok_s,ttft_s,
   prompt_tokens,decode_tok_s,cold_start_s,per_item_s,sample,date; runtime is `g4` / `a100` / `l4`), then
   `python3 -m notebook_code.results_table` to refresh the tables above, run the tests, commit and push.
@@ -425,3 +433,12 @@ Newest last. Every session adds a dated entry when it finishes something.
   updated (`fixcat.py` obsolete). Still open, waiting on the user: Drive consent click on GPU runs, the DeepSeek
   notebooks (llama.cpp failed on G4; Strata pin is past the last DeepSeek-capable release), notebooks for G4 NInfer
   Flash-Next and HyperQwen MTP, the Drive gaps and the two superseded Drive files.
+- 2026-12-09 (cloud, user said "do them"; no GPU): DeepSeek notebooks on llama.cpp (G4, A100) and Strata IST (G4 1.75,
+  A100 1.75 / 2.00) removed: llama.cpp failed to load on the G4 and Strata after v0.2.13 does not run DeepSeek. DeepSeek
+  stays on Maya (`a100/maya/deepseek-maya-xs`, untested). New G4 notebooks: `ninfer/ninfer-qwen3.8-flash-next` (175 tok/s
+  on 2026-12-05, ahead of Basalt 145; added to test plan row 3) and `hyperqwen/hyperqwen-qwen3.8-27b-mtp` (same decode
+  as DFlash2, ~5x prefill; shares the `qwen3.8-27b-w4a16` Drive folder). New `tools/pull_results.py`: run on the Mac
+  during a GPU test, it copies result files and samples off the runtime over `colab exec` every minute, so test runs
+  need no Drive mount (rule 11 updated). The two superseded Drive files (`models/basalt-qwen4-35b-a3b-nvfp4/`, 46 GB,
+  and `models/qwen4-35b-a3b-q8/Qwen4-35B-A3B-Q8_0.gguf`, 59 GB) could not be deleted from here (the Drive connector
+  may only change files it created); the user deletes them in Drive.

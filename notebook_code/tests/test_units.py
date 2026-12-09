@@ -792,14 +792,15 @@ class OnlyRecentModels(unittest.TestCase):
 class DeepSeekOnA100(unittest.TestCase):
     def test_deepseek_runs_on_the_a100_scratch_disk(self):
         from notebook_code import recommend
-        self.assertIn(("a100", "strata", "deepseek-strata-ist-2.00"), recommend.notebook_plan())
+        plan = recommend.notebook_plan()
+        self.assertIn(("a100", "maya", "deepseek-maya-xs"), plan)               # DeepSeek runs on Maya
+        self.assertFalse([x for x in plan if "deepseek" in x[2] and x[1] != "maya"])   # llama.cpp / Strata dropped
         e = catalog.by_id(catalog.load())["deepseek-strata-ist-2.00"]
         self.assertGreaterEqual(e["released"], "2026-06-01")
         g4 = recommend.RUNTIMES["g4"]
         self.assertIn("local disk", catalog.why_not(e, g4["vram_gb"], g4["ram_gb"], g4["disk_gb"], g4["arch"]))
         small = catalog.by_id(catalog.load())["deepseek-strata-ist-1.75"]      # the G4's DeepSeek: IQ1_M, 231 GB
         self.assertIsNone(catalog.why_not(small, g4["vram_gb"], g4["ram_gb"], g4["disk_gb"], g4["arch"]))
-        self.assertIn(("g4", "strata", "deepseek-strata-ist-1.75"), recommend.notebook_plan())
         self.assertEqual(small["weights_dir"], "deepseek-strata-ist-2.00")      # shares the Engram file on Drive
 
 
@@ -1190,8 +1191,9 @@ class RuntimeEngineModelLayout(unittest.TestCase):
         plan = recommend.notebook_plan()
         self.assertIn(("g4", "basalt", "basalt-flash-next-nvfp4-dq6k"), plan)
         self.assertIn(("g4", "hyperqwen", "hyperqwen-qwen3.8-27b-dflash2"), plan)   # Qwen3.8-27B: 315 tok/s
-        self.assertEqual([x for x in plan if x[1] in ("ninfer", "strata_nvfp4")],      # slower, own weights; but
-                         [("g4", "ninfer", "ninfer-qwen4-35b-a3b")])                # Qwen4 with DFlash2
+        self.assertEqual([x for x in plan if x[1] in ("ninfer", "strata_nvfp4")],      # Qwen4 with DFlash2, and
+                         [("g4", "ninfer", "ninfer-qwen4-35b-a3b"),                 # Flash-Next (175 tok/s, ahead
+                          ("g4", "ninfer", "ninfer-qwen3.8-flash-next")])           # of Basalt's 145)
         self.assertIn(("l4", "comfyui", "minimax-h3-l4-comfy"), plan)
         self.assertEqual({rt for rt, _, _ in plan}, {"l4", "a100", "g4"})       # only the three GPU runtimes
         self.assertIn(("a100", "maya", "deepseek-maya-xs"), plan)             # 282 GB: on the A100's 351 GB NVMe scratch
@@ -1351,8 +1353,8 @@ class HyperQwenAndNInfer(unittest.TestCase):
         def rec(eng, gpu):
             return recommend.for_engine(eng, gpu[0], arch=gpu[1])["prefetch"]
         self.assertEqual(rec("hyperqwen", self.A100), [])        # TensorFold is faster on the A100
-        self.assertEqual(rec("hyperqwen", self.G4), ["hyperqwen-qwen3.8-27b-dflash2"])
-        self.assertEqual(rec("ninfer", self.G4), ["ninfer-qwen4-35b-a3b"])   # Qwen3.8-27B / Flash-Next: HyperQwen and Basalt are faster
+        self.assertEqual(rec("hyperqwen", self.G4), ["hyperqwen-qwen3.8-27b-dflash2", "hyperqwen-qwen3.8-27b-mtp"])
+        self.assertEqual(rec("ninfer", self.G4), ["ninfer-qwen4-35b-a3b", "ninfer-qwen3.8-flash-next"])   # Qwen3.8-27B: HyperQwen is faster
         self.assertEqual(rec("ninfer", self.A100), [])
 
     def test_hyperqwen_disk_counts_the_prepared_copy(self):
@@ -2082,7 +2084,7 @@ class PrepareMany(unittest.TestCase):
         by = catalog.by_id(catalog.load())
         self.assertTrue(all(catalog.kind_for(by[m]) == "chat" for m in g4))
         self.assertTrue(all(catalog.kind_for(by[m]) != "chat" for m in prepare.recommended_models("g4", "image")))
-        self.assertIn("deepseek-strata-ist-2.00", prepare.recommended_models("a100", "all"))   # Drive-prepared now
+        self.assertIn("deepseek-maya-xs", prepare.recommended_models("a100", "all"))   # Drive-prepared now
 
 
 class PrepareManyResume(unittest.TestCase):
@@ -2915,8 +2917,8 @@ class Inkling2Mini(unittest.TestCase):
         by = catalog.by_id(catalog.load())
         plan = recommend._ENGINE_PREFETCH["llama"]
         self.assertEqual((plan["g4"], plan["a100_80"], plan["l4"]),
-                         (["inkling-2-mini-q8", "qwen4-35b-a3b-q8", "deepseek-v4.1-flash-1017-iq1s"],
-                          ["inkling-2-mini-q8", "qwen4-35b-a3b-q8", "deepseek-v4.1-flash-1017-iq1s"],
+                         (["inkling-2-mini-q8", "qwen4-35b-a3b-q8"],
+                          ["inkling-2-mini-q8", "qwen4-35b-a3b-q8"],
                           ["inkling-2-mini-iq4", "qwen4-35b-a3b-q4"]))
         for runtime, rows in plan.items():
             self.assertFalse({"nemotron-3.5-bolt-74b-iq2", "sage-a1.5-q4"} & set(rows), runtime)
@@ -3491,3 +3493,34 @@ class H3Bench(unittest.TestCase):
         with self.b.VramPeak(every=0.01, query=lambda: next(readings)) as v:
             time.sleep(0.1)
         self.assertEqual(v.peak, 63120)
+
+
+class PullResultsOffTheRuntime(unittest.TestCase):
+    """tools/pull_results.py copies results off a GPU runtime over the Colab CLI, with no Drive mount."""
+
+    def test_parse_and_store_only_newer_copies(self):
+        sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "tools"))
+        import pull_results as pr
+        tmp = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, tmp, True)
+        payload = {"/content/g4_results.jsonl": base64.b64encode(b'{"a": 1}\n{"b": 2}\n').decode(),
+                   "/content/bench_samples/g4_m.jpg": base64.b64encode(b"jpg").decode()}
+        out = "noise\n" + pr.BEGIN + json.dumps(payload) + pr.END + "\n"
+        files = pr.parse(out)
+        self.assertIsNone(pr.parse("Traceback: runtime gone"))
+        got = pr.store(files, tmp / "raw", tmp / "samples", log=lambda *_: None)
+        self.assertEqual(sorted(os.path.basename(p) for p in got), ["g4_m.jpg", "g4_results.jsonl"])
+        (tmp / "raw" / "g4_results.jsonl").write_bytes(b'{"a": 1}\n{"b": 2}\n{"c": 3}\n')   # longer locally
+        self.assertEqual(pr.store(files, tmp / "raw", tmp / "samples", log=lambda *_: None), [])
+        compile(pr.remote_script(), "remote", "exec")                                       # valid Python
+
+    def test_pull_once_runs_the_cli_and_reads_its_output(self):
+        sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "tools"))
+        import pull_results as pr
+        seen = []
+
+        def run(cmd, **kw):
+            seen.append(cmd)
+            return mock.Mock(stdout=pr.BEGIN + "{}" + pr.END, stderr="")
+        self.assertEqual(pr.pull_once("g4", "colab", run=run), {})
+        self.assertEqual(seen[0][:4], ["colab", "exec", "-s", "g4"])

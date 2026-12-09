@@ -2559,6 +2559,7 @@
     ],
     "served_name": "qwen3.8-27b",
     "size_gb": 19.47,
+    "weights_dir": "qwen3.8-27b-w4a16",
     "contexts": [
       [
         25,

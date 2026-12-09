@@ -14,8 +14,9 @@ _ENGINE_PREFETCH = {
         "t4": [],
         "l4": ["inkling-2-mini-iq4", "qwen4-35b-a3b-q4"],
         "a100_40": ["qwen3.8-27b-q8", "inkling-2-mini-q8", "flash-next-iq1s"],
-        "a100_80": ["inkling-2-mini-q8", "qwen4-35b-a3b-q8", "deepseek-v4.1-flash-1017-iq1s"],  # Nemotron 3.5 Bolt and Sage A1.5 retired 2026-11-22
-        "g4": ["inkling-2-mini-q8", "qwen4-35b-a3b-q8", "deepseek-v4.1-flash-1017-iq1s"],  # same files as the A100's; DeepSeek UD-IQ1_S (233 GB) just fits the G4 disk
+        "a100_80": ["inkling-2-mini-q8", "qwen4-35b-a3b-q8"],  # Nemotron 3.5 Bolt and Sage A1.5 retired 2026-11-22
+        "g4": ["inkling-2-mini-q8", "qwen4-35b-a3b-q8"],  # same files as the A100's
+        # DeepSeek UD-IQ1_S dropped 2026-12-09: it failed to load on the G4 (2026-12-06); DeepSeek runs on Maya
     },
     "vllm": {
         "t4": [],
@@ -46,13 +47,11 @@ _ENGINE_PREFETCH = {
         # (Gyro-S 68 tok/s beat Flash-Next Q2 46 and Swift IQ2_XS 55 on the L4)
         "a100_40": ["flash-next-strata-iq3-xxs", "flash-next-gyro-m", "flash-next-swift-iq3-xxs",
                     "qwen36-strata-q4", "flash-next-strata-q2"],
-        "a100_80": ["flash-next-strata-iq3-s", "deepseek-strata-ist-2.00", "deepseek-strata-ist-1.75", "hy4-flash-sq-128",
-                    "inkling-2-mini-sq-20", "qwen4-35b-a3b-strata-ultra"],
-        # DeepSeek 2.00 (249 GB) and IQ1_M 1.75 (231 GB, same Drive folder), on the 351 GB NVMe; Qwen4: against
-        # llama.cpp Q8_0 (69 tok/s). One quant per model, kept by the Colab test results (results/results.csv)
-        "g4": ["deepseek-strata-ist-1.75", "hy4-flash-sq-128", "inkling-2-mini-sq-20",
-               "flash-next-strata-iq3-s"],  # DeepSeek's smallest set; Flash-Next IQ3_S: re-test against Basalt (273 tok/s) on v0.2.19's Blackwell kernels
-        # DeepSeek (249-347 GB) is left out: it needs a local copy and the G4 disk is 225 GB.
+        "a100_80": ["flash-next-strata-iq3-s", "hy4-flash-sq-128", "inkling-2-mini-sq-20", "qwen4-35b-a3b-strata-ultra"],
+        # Qwen4: against llama.cpp Q8_0 (69 tok/s). One quant per model, kept by the Colab test results.
+        "g4": ["hy4-flash-sq-128", "inkling-2-mini-sq-20", "flash-next-strata-iq3-s"],
+        # DeepSeek IST dropped 2026-12-09: upstream says Strata v0.2.13 was the last release to run it, and we pin
+        # a later one. DeepSeek runs on Maya (A100).
     },
     "maya": {
         "t4": [],
@@ -99,14 +98,14 @@ _ENGINE_PREFETCH = {
         "l4": [],
         "a100_40": ["hyperqwen-qwen3.8-27b-batch"],
         "a100_80": [],  # Qwen3.8-27B: TensorFold is faster
-        "g4": ["hyperqwen-qwen3.8-27b-dflash2"],
+        "g4": ["hyperqwen-qwen3.8-27b-dflash2", "hyperqwen-qwen3.8-27b-mtp"],  # MTP: same decode, ~5x prefill (2026-12-05)
     },
     "ninfer": {
         "t4": [],
         "l4": [],
         "a100_40": [],
         "a100_80": [],
-        "g4": ["ninfer-qwen4-35b-a3b"],  # Qwen4 with DFlash2; Qwen3.8-27B: HyperQwen; Flash-Next: Basalt (faster)
+        "g4": ["ninfer-qwen4-35b-a3b", "ninfer-qwen3.8-flash-next"],  # Flash-Next: 175 tok/s, ahead of Basalt 145 (2026-12)
     },
     "basalt": {"t4": [], "l4": [], "a100_40": [], "a100_80": [], "g4": ["basalt-flash-next-nvfp4-dq6k",
                                                                                   "basalt-qwen4-35b-a3b"]},
