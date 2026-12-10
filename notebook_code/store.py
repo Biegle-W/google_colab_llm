@@ -554,7 +554,7 @@ class ModelStore:
             self.touch(entry)
             return self.model_path(entry)
         on_drive = entry_complete(drive, entry)
-        if on_drive and catalog.streams_from_disk(entry):
+        if on_drive and catalog.streams_from_disk(entry) and entry.get("weights_first") != "huggingface":
             return self._stage_streamed(entry, drive, protect)
 
         def from_drive():
@@ -567,7 +567,10 @@ class ModelStore:
             self.evict_for(entry, protect)
             self.download_to_drive(entry, staging=self.local_root / ".staging" / weights_dir(entry), dest=local,
                                    fast=True)
-        hf_first = os.environ.get("COLAB_LLM_WEIGHTS_FIRST", "").lower() in ("huggingface", "hf")
+        # A model too big to copy through the Drive client (its cache keeps everything read, so the disk would
+        # need the model twice: DeepSeek on the G4) says weights_first: huggingface; Drive is then only the fallback.
+        hf_first = (os.environ.get("COLAB_LLM_WEIGHTS_FIRST", "").lower() in ("huggingface", "hf")
+                    or entry.get("weights_first") == "huggingface")
         routes = [from_hf, from_drive] if (hf_first or not on_drive) else [from_drive, from_hf]
         lock = self._lock(entry)
         try:

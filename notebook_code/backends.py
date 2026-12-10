@@ -35,10 +35,12 @@ def start_build_seconds(entry, bins=None):
 
 
 def start_copy_seconds(entry):
-    """Extra start time for engines that copy the model from Drive to local disk before they load it."""
+    """Extra start time for engines that copy the model from Drive to local disk before they load it, plus a model's
+    own `first_start_s` (Strata's DeepSeek setup hashes all 240 GB and builds its pack before the engine loads)."""
+    extra = int(entry.get("first_start_s", 0))
     if entry.get("backend") == "maya" or entry.get("disk_stream"):
-        return int(float(entry.get("size_gb", 0)) * COPY_SECONDS_PER_GB)
-    return 0
+        return extra + int(float(entry.get("size_gb", 0)) * COPY_SECONDS_PER_GB)
+    return extra
 CHAT_BACKENDS = ("llama", "vllm", "sglang", "strata", "maya", "tensorfold", "sparsa", "hyperqwen", "ninfer",
                  "basalt", "strata_nvfp4")
 IMAGE_BACKENDS = ("diffusers", "comfyui", "tela")
@@ -426,6 +428,13 @@ def env_for(entry, bins=None):
         # The cached build bundles the CUDA 13 runtime libraries in lib/.
         lib = os.path.join(str((bins or {}).get("basalt", "/content/basalt")), "lib")
         env["LD_LIBRARY_PATH"] = lib + (":" + env["LD_LIBRARY_PATH"] if env.get("LD_LIBRARY_PATH") else "")
+    if entry["backend"] == "strata" and entry.get("strata_version"):
+        # A model held at an older Strata release (DeepSeek: v0.2.13 is the last one that runs it): its engines
+        # (strata-engine and strata-dsv41 0.1.59) come from that release's signed feed, never from the latest one,
+        # and no update check moves them on.
+        from .install import strata_feed
+        env["STRATA_UPDATE_FEED"] = strata_feed(entry["strata_version"]) + "/strata-feed.json"
+        env["STRATA_UPDATE_CHECK"] = "0"
     if entry["backend"] == "strata_nvfp4":
         env["STRATA_UPDATE_CHECK"] = "0"
         pkg_parent = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))

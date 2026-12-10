@@ -793,15 +793,46 @@ class DeepSeekOnA100(unittest.TestCase):
     def test_deepseek_runs_on_the_a100_scratch_disk(self):
         from notebook_code import recommend
         plan = recommend.notebook_plan()
-        self.assertIn(("a100", "maya", "deepseek-maya-xs"), plan)               # DeepSeek runs on Maya
-        self.assertFalse([x for x in plan if "deepseek" in x[2] and x[1] != "maya"])   # llama.cpp / Strata dropped
+        self.assertIn(("a100", "maya", "deepseek-maya-xs"), plan)               # DeepSeek on the A100 runs on Maya
+        self.assertIn(("g4", "strata", "deepseek-strata-ist-1.75"), plan)       # and on the G4 on Strata v0.2.13
+        self.assertFalse([x for x in plan if "deepseek" in x[2] and x[1] not in ("maya", "strata")])  # llama.cpp dropped
+        self.assertNotIn(("a100", "strata", "deepseek-strata-ist-1.75"), plan)  # strata-dsv41 has no sm_80 build
         e = catalog.by_id(catalog.load())["deepseek-strata-ist-2.00"]
         self.assertGreaterEqual(e["released"], "2026-06-01")
-        g4 = recommend.RUNTIMES["g4"]
+        g4, a100 = recommend.RUNTIMES["g4"], recommend.RUNTIMES["a100"]
         self.assertIn("local disk", catalog.why_not(e, g4["vram_gb"], g4["ram_gb"], g4["disk_gb"], g4["arch"]))
-        small = catalog.by_id(catalog.load())["deepseek-strata-ist-1.75"]      # the G4's DeepSeek: IQ1_M, 231 GB
+        small = catalog.by_id(catalog.load())["deepseek-strata-ist-1.75"]      # the G4's DeepSeek: IQ1_M, 239 GB
         self.assertIsNone(catalog.why_not(small, g4["vram_gb"], g4["ram_gb"], g4["disk_gb"], g4["arch"]))
+        self.assertIsNotNone(catalog.why_not(small, a100["vram_gb"], a100["ram_gb"], a100["disk_gb"], a100["arch"]))
         self.assertEqual(small["weights_dir"], "deepseek-strata-ist-2.00")      # shares the Engram file on Drive
+        self.assertEqual(small["strata_version"], "v0.2.13")                    # the last release that runs DeepSeek
+        self.assertEqual(small["weights_first"], "huggingface")
+
+    def test_deepseek_strata_uses_its_own_release_and_feed(self):
+        from notebook_code import backends, install
+        e = catalog.by_id(catalog.load())["deepseek-strata-ist-1.75"]
+        env = backends.env_for(e, {})
+        self.assertEqual(env["STRATA_UPDATE_FEED"],
+                         "https://github.com/Niko1221/Strata/releases/download/v0.2.13/strata-feed.json")
+        self.assertEqual(env["STRATA_UPDATE_CHECK"], "0")
+        other = catalog.by_id(catalog.load())["inkling-2-mini-sq-20"]
+        self.assertNotIn("STRATA_UPDATE_FEED", backends.env_for(other, {}))
+        cmds = []
+        with tempfile.TemporaryDirectory() as d:
+            def run(cmd):
+                cmds.append(cmd)
+                return ""
+            with mock.patch.object(install, "local_tree", side_effect=lambda name, *a, **k: (name, k.get("cache"))) as lt:
+                got = install.ensure_strata(d, run=run, version="v0.2.13")
+                self.assertEqual(got, ("strata_terminal-v0.2.13", "strata_terminal-v0.2.13"))
+                got = install.ensure_strata(d, run=run)
+                self.assertEqual(got[0], "strata_terminal")
+        cmd = backends.strata_command(e, "/x/deepseek-strata-ist-2.00", 131072, "/b/strata")
+        self.assertEqual(cmd[cmd.index("--family") + 1], "deepseek41")
+        self.assertEqual(cmd[cmd.index("--model") + 1], "ist-das-1.75bpw")
+        self.assertEqual(cmd[-2:], ["--dspark", "none"])
+        self.assertEqual(backends.start_copy_seconds(e), 2400)       # setup hashes 240 GB before the engine loads
+        self.assertEqual(backends.start_copy_seconds(other), 0)
 
 
 class NoSecretsInNotebooks(unittest.TestCase):

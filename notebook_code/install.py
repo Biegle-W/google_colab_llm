@@ -264,9 +264,6 @@ def ensure_sglang(builds_dir, refresh=False, run=sh, log=print, install_now=True
 
 
 STRATA_VERSION = pin("strata")
-STRATA_FEED = (f"https://github.com/Niko1221/Strata/releases/download/{STRATA_VERSION}" if STRATA_VERSION
-               else "https://github.com/Niko1221/Strata/releases/latest/download")
-STRATA_INSTALL_SH = f"{STRATA_FEED}/install.sh"
 MAYA_REPO = "https://github.com/mw00/project-maya.git"
 MAYA_VERSION = pin("maya")
 
@@ -309,23 +306,38 @@ def _executable(*paths):
     return next((p for p in paths if p and os.path.isfile(p) and os.access(p, os.X_OK)), None)
 
 
-def ensure_strata(builds_dir, refresh=False, run=sh, log=print):
-    """The Strata Terminal (official install.sh) in /content/strata_terminal. Returns the strata binary."""
+def strata_feed(version=None):
+    """The release folder of a Strata version (its install.sh and signed strata-feed.json); the pinned one by default."""
+    version = version or STRATA_VERSION
+    return (f"https://github.com/Niko1221/Strata/releases/download/{version}" if version
+            else "https://github.com/Niko1221/Strata/releases/latest/download")
+
+
+def ensure_strata(builds_dir, refresh=False, run=sh, log=print, version=None):
+    """The Strata Terminal (official install.sh) in /content/strata_terminal. Returns the strata binary.
+
+    `version`: a model that needs an older release than the pin (DeepSeek: v0.2.13 is the last release that runs it)
+    gets that release in its own folder, /content/strata_terminal-<version>, cached on Drive under its own name, so the
+    pinned Terminal is never replaced by it."""
+    other = version and version != STRATA_VERSION
+    name = f"strata_terminal-{version}" if other else "strata_terminal"
+    feed = strata_feed(version if other else None)
+
     def ready(root):
         return _executable(os.path.join(root, "bin", "strata"), os.path.join(root, ".local", "bin", "strata"))
 
     def build(root):
-        log("Installing Strata Terminal (official install.sh)...")
+        log(f"Installing Strata Terminal {version if other else STRATA_VERSION} (official install.sh)...")
         script = os.path.join(root, "install.sh")
-        run(f"curl -fsSL {STRATA_INSTALL_SH} -o {script}")
-        env_prefix = (f"STRATA_FEED={STRATA_FEED} HOME={root} XDG_DATA_HOME={root}/share XDG_CONFIG_HOME={root}/config "
+        run(f"curl -fsSL {feed}/install.sh -o {script}")
+        env_prefix = (f"STRATA_FEED={feed} HOME={root} XDG_DATA_HOME={root}/share XDG_CONFIG_HOME={root}/config "
                       f"XDG_BIN_HOME={root}/bin PATH={root}/bin:$PATH")
         try:
             run(f"{env_prefix} sh {script}")
         except InstallError as e:
             log("Strata install.sh reported an error; looking for the binary anyway:", str(e)[:300])
-    return local_tree("strata_terminal", builds_dir, ready, build, refresh, run, log, "Strata Terminal",
-                      cache=_versioned("strata_terminal", STRATA_VERSION))
+    return local_tree(name, builds_dir, ready, build, refresh, run, log, "Strata Terminal",
+                      cache=name if other else _versioned("strata_terminal", STRATA_VERSION))
 
 
 MAYA_BUILD_PARTS = ("build", ".venv")     # what Maya's setup.sh makes at the first start (engine + its venv)

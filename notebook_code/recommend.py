@@ -49,9 +49,10 @@ _ENGINE_PREFETCH = {
                     "qwen36-strata-q4", "flash-next-strata-q2"],
         "a100_80": ["flash-next-strata-iq3-s", "hy4-flash-sq-128", "inkling-2-mini-sq-20", "qwen4-35b-a3b-strata-ultra"],
         # Qwen4: against llama.cpp Q8_0 (69 tok/s). One quant per model, kept by the Colab test results.
-        "g4": ["hy4-flash-sq-128", "inkling-2-mini-sq-20", "flash-next-strata-iq3-s"],
-        # DeepSeek IST dropped 2026-12-09: upstream says Strata v0.2.13 was the last release to run it, and we pin
-        # a later one. DeepSeek runs on Maya (A100).
+        "g4": ["hy4-flash-sq-128", "inkling-2-mini-sq-20", "flash-next-strata-iq3-s", "deepseek-strata-ist-1.75"],
+        # DeepSeek: Strata v0.2.13 is the last release that runs it, so that entry pins it (strata_version) beside the
+        # current Terminal. IQ1_M is the only set that fits the G4's disk (239 GB with the Engram and drafter); its
+        # strata-dsv41 engine has no sm_80 build, so the A100 runs DeepSeek on Maya instead.
     },
     "maya": {
         "t4": [],

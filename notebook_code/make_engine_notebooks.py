@@ -144,7 +144,7 @@ def _model_table(engine):
             "| `flash-next-gyro-s` / `gyro-m` | agentionai Gyro (smallest memory) |",
             "| `flash-next-swift-iq2-xs` / `iq3-xxs` | UkisAI Swift 1.5 fine-tune |",
             "| `qwen36-strata-q4` / `q6` | Qwen3.6-35B-A3B via `--family qwen36` |",
-            "| `deepseek-strata-ist-2.00` | DeepSeek via `strata-dsv41` (~257 GB) |",
+            "| `deepseek-strata-ist-1.75` | DeepSeek-V4.1-Flash on the G4 via `strata-dsv41` (Strata v0.2.13, ~239 GB) |",
             "",
             "Official: [Niko1221/Strata](https://github.com/Niko1221/Strata) `strata launch --family … --yes --no-tui`.",
         ]
@@ -479,7 +479,8 @@ def build_notebook(engine: str, runtime: str | None = None, model: str | None = 
             f'elif ENGINE == "diffusers":',
             "    print(\"diffusers\", install.ensure_diffusers(BUILDS, refresh=REFRESH_WHEELS))",
             f'elif ENGINE == "strata":',
-            "    STRATA_BIN = install.ensure_strata(BUILDS, refresh=REFRESH_WHEELS)",
+            "    STRATA_BIN = install.ensure_strata(BUILDS, refresh=REFRESH_WHEELS,  # DeepSeek: its own older release",
+            "                                       version=catalog.by_id(ENTRIES)[MODEL].get(\"strata_version\"))",
             "    print(\"strata:\", STRATA_BIN)",
             f'elif ENGINE == "maya":',
             "    MAYA_ROOT = install.ensure_maya(BUILDS, refresh=REFRESH_WHEELS, arch=G[\"arch\"])  # + this GPU's saved engine build",

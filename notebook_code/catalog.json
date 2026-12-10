@@ -1239,11 +1239,15 @@
       "*IQ2_XXS*",
       "*Engram*"
     ],
-    "size_gb": 248.84,
+    "size_gb": 256.8,
     "contexts": [
       [
         40,
-        8192
+        32768
+      ],
+      [
+        90,
+        131072
       ]
     ],
     "offload": true,
@@ -1251,12 +1255,32 @@
     "strata_family": "deepseek41",
     "strata_model": "ist-das-2.00bpw",
     "vision": "off",
-    "notes": "Official Strata DeepSeek path (docs/DEEPSEEK41.md). ~257 GB download; SSD expert streaming. Prefer G4 + high host RAM/disk. Downloaded to Drive like other models (a CPU runtime can prepare it); on the A100 it is copied to the 351 GB NVMe scratch disk each start, where Strata streams experts and the Engram table.",
-    "resident_gb": 138.2
+    "notes": "ISTA-DAS 2.00 bpw (IQ2_XXS) on Strata v0.2.13's strata-dsv41 0.1.59 (sm_86 / sm_89 / sm_120: no A100). 138 GB model + 111 GB Engram + 8 GB DSpark drafter = 257 GB: does not fit the G4's 253 GB disk, so no notebook; the G4 runs the 1.75 set from the same Drive folder.",
+    "resident_gb": 138.2,
+    "strata_version": "v0.2.13",
+    "gpu_arch": [
+      "86",
+      "89",
+      "120"
+    ],
+    "extra_downloads": [
+      {
+        "repo": "unsloth/DeepSeek-V4.1-Flash-1017-GGUF",
+        "files": [
+          "dspark-DeepSeek-V4.1-Flash-1017-Q8_0.gguf",
+          "UD-Q8_K_XL/DeepSeek-V4.1-Flash-1017-UD-Q8_K_XL-00001-of-00009.gguf"
+        ],
+        "subdir": "shared"
+      }
+    ],
+    "extra_args": [
+      "--dspark",
+      "none"
+    ]
   },
   {
     "id": "deepseek-strata-ist-1.75",
-    "name": "DeepSeek-V4.1-Flash-1017 ISTA 1.75bpw IQ1_M (Strata strata-dsv41)",
+    "name": "DeepSeek-V4.1-Flash-1017 ISTA 1.75bpw IQ1_M (Strata v0.2.13, strata-dsv41)",
     "backend": "strata",
     "repo": "ISTA-DASLab/DeepSeek-V4.1-Flash-1017-GSQ-RCO-GGUF",
     "released": "2026-10-17",
@@ -1264,12 +1288,16 @@
       "*IQ1_M*",
       "*Engram*"
     ],
-    "size_gb": 231.3,
+    "size_gb": 239.3,
     "weights_dir": "deepseek-strata-ist-2.00",
     "contexts": [
       [
         40,
-        8192
+        32768
+      ],
+      [
+        90,
+        131072
       ]
     ],
     "offload": true,
@@ -1278,7 +1306,29 @@
     "strata_model": "ist-das-1.75bpw",
     "vision": "off",
     "resident_gb": 120.7,
-    "notes": "Strata's smallest official DeepSeek set (docs/DEEPSEEK41.md): IQ1_M shards (121 GB) plus the same 111 GB Engram table as the 2.00 set, sharing its Drive folder. Perplexity +21% vs the original (2.00: +15.5%); weaker on prose. Fits the G4's 253 GB disk where the 2.00 set (249 GB) does not."
+    "notes": "DeepSeek-V4.1-Flash-1017 on one G4. ISTA-DAS 1.75 bpw (IQ1_M): 121 GB model + the 111 GB Engram n-gram table (read from local SSD) + Unsloth's 8 GB DSpark drafter and 6 MB metadata shard, which Strata's pack step reads (in shared/). Strata v0.2.13 is the last release that runs DeepSeek (removed upstream 2026-11-11), so this model pins it, in its own Terminal folder, with the DeepSeek engine strata-dsv41 0.1.59 from that release's signed feed (CUDA 13, sm_86 / sm_89 / sm_120; driver 580.65+). Strata takes the files with --model-path (--gguf-dir), checks each one's size and SHA-256 and builds its pack beside them (no copy of the weights). Shares the Drive folder of the 2.00 set. Perplexity +21% vs the original (2.00: +15.5%): fine for code and agent work, weaker on prose. Reference: ISTA 2.00 on an RTX PRO 6000 with Strata, 76 tok/s decode, DSpark off (kitdev.ai, 2026-10-26). Weights come from Hugging Face first (weights_first): copying 240 GB through the Drive client would need the disk twice over; Drive is the fallback. Untested on Colab.",
+    "strata_version": "v0.2.13",
+    "gpu_arch": [
+      "86",
+      "89",
+      "120"
+    ],
+    "extra_downloads": [
+      {
+        "repo": "unsloth/DeepSeek-V4.1-Flash-1017-GGUF",
+        "files": [
+          "dspark-DeepSeek-V4.1-Flash-1017-Q8_0.gguf",
+          "UD-Q8_K_XL/DeepSeek-V4.1-Flash-1017-UD-Q8_K_XL-00001-of-00009.gguf"
+        ],
+        "subdir": "shared"
+      }
+    ],
+    "extra_args": [
+      "--dspark",
+      "none"
+    ],
+    "weights_first": "huggingface",
+    "first_start_s": 2400
   },
   {
     "id": "glm-maya-s24",

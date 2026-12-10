@@ -256,6 +256,7 @@ for what has run since.
 | 4 | Engine retests from 15db690 | llama b12648, comfyui v0.46.2, tensorfold v1.3.4, ninfer 520d9ce6, basalt v0.5.5, strata-nvfp4 nvfp4.7 (the pins have moved on since: retest at the versions in `notebook_code/engine_versions.json`) | earlier rows in `results/results.csv` |
 | 5 | Qwen4-35B-A3B per runtime (forum roundup picks) | G4: `ninfer/ninfer-qwen4-35b-a3b` vs `basalt/basalt-qwen4-35b-a3b` vs `llama/qwen4-35b-a3b-q8` · A100: `strata/qwen4-35b-a3b-strata-ultra` vs `llama/qwen4-35b-a3b-q8` · L4: `strata/qwen4-35b-a3b-strata-balanced` vs `llama/qwen4-35b-a3b-q4` | A100 llama.cpp Q8_0 + MTP 69 tok/s; forum: NInfer ~610 (5090), Basalt ~340 (PRO 6000), Strata 180-300 (16-48 GB cards) |
 | 6 | **MiniMax H3: Tela vs ComfyUI** | one notebook: `tela/tela-vs-comfyui-h3-bench` (G4, or L4) | A100 ComfyUI 2026-12-06: image 127 s cold / 4.1 s, video 129 s cold / 42 s — see the plan below |
+| 7 | **DeepSeek-V4.1-Flash on the G4** | `strata/deepseek-strata-ist-1.75` (G4 only) | new; reference: ISTA 2.00 bpw on an RTX PRO 6000 with Strata, 76 tok/s (kitdev.ai, 2026-10-26) |
 
 Code paths no GPU has exercised yet (watch these closely, they are the likeliest to break):
 - Qwen4 on Strata's own `.strata` builds (v0.2.28): the Balanced / Ultra file, the PLE n-gram GGUF and the MTP
@@ -264,6 +265,11 @@ Code paths no GPU has exercised yet (watch these closely, they are the likeliest
   Qwen4; the Flash-Next Basalt notebook uses the same new build.
 - Strata `.strata` families (Hy4, Inkling) are hard-linked into `<strata data-dir>/models/<family>/` instead of
   `--model-path` (commit b7b519e). A CPU test showed Strata accepts the files; whether it *starts* needs a GPU.
+- DeepSeek on Strata **v0.2.13** (`strata/deepseek-strata-ist-1.75`, G4): its own Terminal in
+  `/content/strata_terminal-v0.2.13`, engines from that release's feed (`STRATA_UPDATE_FEED`), files handed over with
+  `--model-path`. Watch: whether setup accepts the six-shard IQ1_M files and Unsloth's drafter by SHA-256, whether
+  the 239 GB fit the G4's disk (the store wants 247 GB free), and how long setup's hash + pack + self-test take
+  (the hub allows 30 + 40 min).
 - hf_xet high-performance downloads on ≥64 GB RAM hosts (commit 7502666).
 - Inkling on llama.cpp with `--chat-template-kwargs {"reasoning_effort":"none"} --temp 1.0` (commit b074568).
 
@@ -442,3 +448,13 @@ Newest last. Every session adds a dated entry when it finishes something.
   need no Drive mount (rule 11 updated). The two superseded Drive files (`models/basalt-qwen4-35b-a3b-nvfp4/`, 46 GB,
   and `models/qwen4-35b-a3b-q8/Qwen4-35B-A3B-Q8_0.gguf`, 59 GB) are unused; the user chose to keep them, so leave
   them in place.
+- 2026-12-10 (cloud, branch `claude/project-thread-autl0k`; no GPU): **DeepSeek-V4.1-Flash is back on the G4**, as
+  `notebooks/g4-rtx-pro6000/strata/deepseek-strata-ist-1.75.ipynb` (planned test block row 7). Why the old ones failed:
+  the 2026-12-06 llama.cpp load error is mainline llama.cpp dropping the MXFP8 tensor type (ggml type 43) that
+  Unsloth's DeepSeek GGUFs use for the Engram table (HF discussion unsloth/DeepSeek-V4.1-Flash-1017-GGUF #6; only
+  Unsloth's own llama.cpp fork loads them); and Strata removed DeepSeek on 2026-11-11, so v0.2.14+ refuse it. The new
+  entry pins **Strata v0.2.13** (`strata_version`) in its own Terminal folder, with `strata-dsv41` 0.1.59 (CUDA 13,
+  sm_86/89/120, so no A100) from that release's signed feed. Weights: ISTA-DAS 1.75 bpw IQ1_M (121 GB) + Engram
+  (111 GB) + Unsloth's DSpark drafter (8 GB) and 6 MB metadata shard in `shared/` = 239 GB, the only set that fits
+  the G4 disk; Hugging Face first (`weights_first`), Drive (`models/deepseek-strata-ist-2.00`, which already holds the
+  IQ1_M shards and Engram) as the fallback. `--dspark none` as in the 76 tok/s reference run. Not run on a GPU yet.
