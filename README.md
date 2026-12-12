@@ -235,6 +235,12 @@ Cell 6 asks how you want to connect to the notebook's model (type a number; Ente
 4. Stop the gateway with Ctrl+C. This closes its own sessions. Stop the hub in cell 9 and disconnect and
    delete the runtime in Colab when finished. The gateway never provisions or releases a runtime.
 
+For **DeepSeek Harness on the Mac**, leave the gateway running and start `python3 tools/colab_dsh.py`
+in another terminal. Enter the same hub key. The launcher reads the gateway's model list and applies a
+temporary provider overlay for this dsh process. Your saved desktop providers and default model stay unchanged.
+For a one-shot check, use `python3 tools/colab_dsh.py --profile headless -- "Reply with the word orchid."`
+Use `--dsh /path/to/dsh` if the executable is outside PATH and the standard Mac installation.
+
 The first request opens a dedicated kernel and can take a minute. With multiple runtimes, add `--list` to see
 names, then replace it with `--runtime runtimes/...`. The gateway checks for a single runtime on demand,
 caches discovery for up to a minute and refreshes credentials before expiry. Use `--port` to change the local
@@ -545,3 +551,10 @@ Newest last. Every session adds a dated entry when it finishes something.
   delivered events at 0.20, 0.60, 1.00 and 1.40 seconds. Verified gateway sessions closed, deleted the test
   runtime and confirmed no runtimes remained. No GPU inference or hour-long token rollover tested.
   All 263 tests passed with PyYAML. All 66 notebooks passed the output check.
+- 2026-12-12 (Mac, user-approved one-time standard T4 exception): Verified the installed DeepSeek Harness
+  headless client through the localhost gateway and the project's HTTP hub. A temporary Transformers adapter
+  ran a small instruction model on a Tesla T4 (15,360 MiB). The first streaming chat request returned HTTP 200
+  and dsh printed `orchid` (1,018 prompt tokens). A second request was still running at client exit. The gateway
+  reported `BrokenPipeError` and a session cleanup warning during shutdown. Deleted the runtime within 46 seconds
+  of the request and verified no assignments remained via MCP and CLI. This was a connectivity check outside
+  the benchmark catalog. Added a reusable dsh launcher and verified it separately with a local test server.
