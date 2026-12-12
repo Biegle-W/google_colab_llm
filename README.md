@@ -319,11 +319,11 @@ as the CLI and browser without needing a browser tab.
 
 - Auth: `tools/colab_mcp_headers.py` (installed on the Mac as `~/.local/bin/colab-mcp-headers`, run with the Colab
   CLI's Python) is the server's `headersHelper`. It reuses the Colab CLI's sign-in from the macOS keychain, so there is
-  nothing else to sign in to; if the CLI is signed out, run `colab sessions` once. The endpoint also needs a quota
-  project: `COLAB_QUOTA_PROJECT=YOUR_PROJECT_ID` ("YOUR_PROJECT_NAME", Colab API enabled there on 2026-12-12;
-  `GOOGLE_CLOUD_PROJECT` is also accepted by `tools/colab_mcp_headers.py`, `tools/colab_gateway.py`, and
-  `tools/pull_results.py`).
-  Registered in Claude Code with `claude mcp add-json colab --scope user '{"type":"http","url":"https://colaboratory.googleapis.com/mcp","headersHelper":"COLAB_QUOTA_PROJECT=YOUR_PROJECT_ID /Users/YOUR_USERNAME/.local/bin/colab-mcp-headers","timeout":700000}'`.
+  nothing else to sign in to. If the CLI is signed out, run `colab sessions` once. Replace `YOUR_PROJECT_ID`
+  with the ID of a quota project that has the Colab API enabled. Replace `YOUR_USERNAME` with your macOS
+  account name or use the full path to your installed helper. The helper, gateway and results tool accept
+  either `COLAB_QUOTA_PROJECT` or `GOOGLE_CLOUD_PROJECT`.
+  Register the server in Claude Code with `claude mcp add-json colab --scope user '{"type":"http","url":"https://colaboratory.googleapis.com/mcp","headersHelper":"COLAB_QUOTA_PROJECT=YOUR_PROJECT_ID /Users/YOUR_USERNAME/.local/bin/colab-mcp-headers","timeout":700000}'`.
   Claude Code's own OAuth does not work here (Google's server has no dynamic client registration).
 - `create_runtime` takes `runtime: {"runtimeSpec": {"variant": "VARIANT_GPU", "accelerator": "G4", "shape":
   "SHAPE_STANDARD"}}` (A100 80 GB: `"A100"` + `"SHAPE_HIGHMEM"`; CPU: `"VARIANT_CPU"`, `"NONE"`), a `runtimeId` and a
@@ -561,8 +561,8 @@ Newest last. Every session adds a dated entry when it finishes something.
   IQ1_M shards and Engram) as the fallback. `--dspark none` as in the 76 tok/s reference run. Not run on a GPU yet.
 - 2026-12-12 (cloud + Mac): **Colab MCP server** connected (see [Colab MCP server](#colab-mcp-server-set-up-2026-12-12)).
   Google's hosted `colaboratory.googleapis.com/mcp` is registered in Claude Code on the Mac (user scope, `colab`), with
-  `tools/colab_mcp_headers.py` reusing the Colab CLI's keychain sign-in and the Colab API enabled in the quota project
-  `YOUR_PROJECT_ID`. Tested on a CPU runtime: created in 4 s, ran code (2 vCPU, 12 GB RAM, 225 GB disk), deleted,
+  `tools/colab_mcp_headers.py` reusing the Colab CLI's keychain sign-in and the Colab API enabled in the selected
+  quota project. Tested on a CPU runtime: created in 4 s, ran code (2 vCPU, 12 GB RAM, 225 GB disk), deleted,
   `list_runtimes` empty. The account shows as Colab Pro, eligible for G4, A100 (standard and High-RAM), L4, T4 and
   TPU v5e/v6e; H100 not eligible. No GPU was requested.
 - 2026-12-12 (Mac, Codex): Verified main at dbbf135. All 66 notebooks were free of outputs. Test discovery
@@ -607,3 +607,11 @@ Newest last. Every session adds a dated entry when it finishes something.
   model and no key prompt. Verified the listener closed, deleted the CPU runtime and confirmed zero
   remaining runtimes. The installed dsh build lacks the tui profile, so the launcher defaults to its web UI.
   Verified the web listener separately on loopback. No GPU requested.
+- 2026-12-12 (Mac, user-requested standard T4 launcher check): Ran the executable Colab dsh.command with
+  browser auto-open disabled so an isolated browser could use the real local dsh web UI. The launcher
+  discovered the hub without a manually supplied key. A temporary Qwen2.5-0.5B-Instruct Transformers
+  adapter on a Tesla T4 returned 42 for 17 + 25 through streaming chat. The UI and CUDA output agreed.
+  Both requests returned HTTP 200. Zero kernel sessions remained after launcher exit. Deleted the runtime
+  and verified zero assignments within 51 seconds of the request. This connectivity check was outside the benchmark catalog.
+- 2026-12-12 (Mac): Replaced the personal quota project and local account details in the public setup example
+  with placeholders. The local configuration is unchanged.
