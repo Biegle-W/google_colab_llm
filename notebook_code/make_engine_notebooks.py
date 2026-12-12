@@ -425,8 +425,7 @@ def build_notebook(engine: str, runtime: str | None = None, model: str | None = 
             "LLAMA_CPP_REF = install.LLAMA_PIN  # engine_versions.json (kept current by tools/engine_updates.py)",
             "REBUILD_LLAMA = bool(saved.get(\"rebuild_llama\", False))",
             "REFRESH_WHEELS = bool(saved.get(\"refresh_wheels\", False))",
-            "# The tunnel is chosen in cell 6 when it starts (a prompt there); this is only the last choice.",
-            "TUNNEL = saved.get(\"tunnel\") or \"tailscale\"",
+            "TUNNEL = saved.get(\"tunnel\") or \"tailscale\"" if is_image else 'TUNNEL = "google"',
             "CF_HOSTNAME = saved.get(\"cf_hostname\") or \"\"  # cloudflare-named only, e.g. llm.example.com",
             "REFRESH_CF_TOKEN = bool(saved.get(\"refresh_cloudflare_token\", False))",
             "PORT = int(saved.get(\"port\") or 8000)",
@@ -548,7 +547,14 @@ def build_notebook(engine: str, runtime: str | None = None, model: str | None = 
             "    print(f\"{mid}: saved to Drive in {(time.time() - t0) / 60:.1f} min\")",
         ]),
         _md([
-            "## 6. Start the hub and choose a connection",
+            "## 6. Start the hub and choose a connection" if is_image else "## 6. Start the hub with Google Colab",
+            *([] if is_image else [
+                "",
+                "**Google is automatic.** On your Mac, run `uv run tools/colab_dsh.py` from the project folder. "
+                "It starts a private gateway and opens dsh with this model. No hub key entry is needed.",
+                "",
+                "For another connection, change `CONNECTION` to `ask` before running this cell.",
+            ]),
             "",
             "Re-running this cell restarts the hub. Secrets stay on **your private Google Drive** "
             "(`MyDrive/colab_model_server/access/`), never in this public GitHub repo or in settings JSON:",
@@ -557,7 +563,7 @@ def build_notebook(engine: str, runtime: str | None = None, model: str | None = 
             "- `access/tailscale_authkey.txt` — Tailscale auth key (asked once, then reused; open or edit it in the Drive app)",
             "- `access/cloudflare_tunnel_token.txt` — only for the named Cloudflare tunnel (asked once, then reused)",
             "",
-            "**If using Tailscale** (default): create a **reusable + ephemeral** key at "
+            "**If using Tailscale**: create a **reusable + ephemeral** key at "
             "[Tailscale Keys](https://login.tailscale.com/admin/settings/keys) and join the machine your "
             "harness runs on to the same tailnet.",
             "",
@@ -566,15 +572,15 @@ def build_notebook(engine: str, runtime: str | None = None, model: str | None = 
             "They belong to your Google account, so every notebook uses them; allow this notebook access once "
             "when Colab asks. A secret wins over the copy on Drive.",
             "",
-            "**When this cell runs it asks in its output how you want to connect, so you never edit code** "
-            "(type a number; Enter keeps your last answer):",
+            "Choose a connection when prompted. Enter keeps the previous selection." if is_image else
+            "With `ask`, choose a connection when prompted. Enter keeps your last selection.",
             "",
-            *([] if is_image else ["- **Google runtime gateway** (choice 6). Run `tools/colab_gateway.py` on your "
-                                  "computer for a local LLM API without Tailscale or Cloudflare."]),
-            "- **OpenAI API over Tailscale**: for client harnesses on your own machines (default).",
-            "- **dsh web page over a Cloudflare quick tunnel** (LLM notebooks): a chat and agent page you open in "
-            "any browser, like the Unsloth Studio notebook's link (cell 6b starts it).",
-            "- Both, either one, or the API over a Cloudflare quick or named tunnel instead.",
+            "- **OpenAI API over Tailscale** for clients on your tailnet.",
+            *([] if is_image else [
+                "- **dsh in the browser** over a Cloudflare quick tunnel, alone or with the Tailscale API.",
+                "- **Google runtime gateway** (choice 6) for local clients.",
+            ]),
+            "- **Cloudflare** quick or named tunnel for the API.",
             "",
             "Then it asks for any key or token Drive does not have yet, in a hidden input box. Type e.g. "
             "`1 new` to replace a saved key.",
@@ -584,11 +590,13 @@ def build_notebook(engine: str, runtime: str | None = None, model: str | None = 
             "is what keeps others off your GPU. The named tunnel (choice 3 for media, 5 for chat) uses one you created in the Cloudflare "
             "dashboard (public hostname → `http://127.0.0.1:8000`) for a stable URL.",
             "",
-            "Your harness runs on **your own machine**, not here: point it at the Base URL this cell prints.",
+            "Use the printed Base URL for your API client." if is_image else
+            "The Mac launcher configures dsh automatically. Other API clients use the printed Base URL.",
         ]),
         _code([
             "import json, requests, time",
             "from notebook_code import keyfile, tunnel, provider",
+            *([] if is_image else ['CONNECTION = "google"  # @param ["google", "ask"]']),
             "",
             "tunnel.configure_gateway()  # clear a previous connection before restarting",
             "if globals().get('tunnel_proc') is not None and tunnel_proc.poll() is None:",
@@ -635,10 +643,14 @@ def build_notebook(engine: str, runtime: str | None = None, model: str | None = 
             "else:",
             "    raise RuntimeError(f\"The hub did not answer /health (last: {LAST}):\\n\" + open(HUB_LOG).read()[-3000:])",
             "",
-            "# How to connect: answer the prompt below (Enter = your last answer). Keys and tokens are asked for in a",
-            "# hidden input box when Drive has none yet, then kept on private Drive (access/), never in this notebook or git.",
-            "CONNECT, TUNNEL, OPEN_DSH, NEW_KEY = tunnel.choose_connection(saved.get(\"connect\") or saved.get(\"tunnel\"),",
-            f"                                                               chat={not is_image})",
+            "last_connection = saved.get('connect') or saved.get('tunnel')",
+            *(["CONNECT, TUNNEL, OPEN_DSH, NEW_KEY = tunnel.choose_connection(last_connection, chat=False)"]
+              if is_image else [
+                  "if CONNECTION == 'google':",
+                  "    CONNECT, TUNNEL, OPEN_DSH, NEW_KEY = 'google', 'google', False, False",
+                  "else:",
+                  "    CONNECT, TUNNEL, OPEN_DSH, NEW_KEY = tunnel.choose_connection(last_connection, chat=True)",
+              ]),
             "if TUNNEL == \"cloudflare-named\":",
             "    CF_HOSTNAME = tunnel.ask_hostname(CF_HOSTNAME or None)",
             "WS.save_settings({**WS.load_settings(), \"connect\": CONNECT, \"tunnel\": TUNNEL or saved.get(\"tunnel\"),",
@@ -649,8 +661,6 @@ def build_notebook(engine: str, runtime: str | None = None, model: str | None = 
             "elif TUNNEL == 'google':",
             "    tunnel.configure_gateway(PORT, WS.hub / 'api_key')",
             "    BASE = 'http://127.0.0.1:8080'",
-            "    print('On your computer, run: uv run tools/colab_gateway.py --project YOUR_GOOGLE_CLOUD_PROJECT')",
-            "    print('Use the same Colab account and hub key. See README → Remote access.')",
             "elif TUNNEL == \"tailscale\":",
             "    TS_AUTHKEY = tunnel.load_or_ask_tailscale_authkey(str(WS.hub / \"tailscale_authkey\"),",
             "                                                      refresh=REFRESH_TS_KEY or NEW_KEY)",
@@ -699,8 +709,11 @@ def build_notebook(engine: str, runtime: str | None = None, model: str | None = 
             "print()",
             "if TUNNEL is None:",
             "    print(\"No API tunnel: other machines cannot reach this hub. Open the dsh web page from cell 6b.\")",
+            "elif TUNNEL == 'google':",
+            "    print('On your Mac, double-click Colab dsh.command or run: uv run tools/colab_dsh.py')",
+            "    print('For other API clients use: uv run tools/colab_gateway.py --project YOUR_PROJECT_ID')",
             "else:",
-            "    # Your Mac only needs these settings: nothing to install or run there besides your harness.",
+            "    # Manual provider settings for tunnel clients.",
             "    DSH_YAML = provider.dsh_provider_yaml(BASE, MODELS, provider_id=f\"colab-{ENGINE}\")",
             "    (WS.hub / f\"dsh_{ENGINE}.yaml\").write_text(DSH_YAML)",
             "    print(\"=== dsh on your Mac ===\")",
@@ -726,7 +739,7 @@ def build_notebook(engine: str, runtime: str | None = None, model: str | None = 
                 "tunnel**: click the link it prints, from any browser. The app is **dsh** (the same "
                 "`@deepseek-ai/dsh` harness the reference setup uses), already pointed at this runtime's model.",
                 "",
-                "- Nothing to answer here: cell 6 asked how you want to connect. Re-run cell 6 to change it.",
+                "- For browser access, set `CONNECTION` to `ask` in cell 6 and choose 1 or 3.",
                 "- The link is public and new every session, but dsh only lets in a browser that carries the "
                 "**token in the link**: treat the whole link like a password, because dsh's agent can run commands "
                 "**on this Colab runtime**.",

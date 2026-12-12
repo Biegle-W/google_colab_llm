@@ -1290,7 +1290,7 @@ class SingleModelSelection(unittest.TestCase):
         text = "".join("".join(c["source"]) for c in nb["cells"]
                        if make_engine_notebooks.PAYLOAD_TAG not in c.get("metadata", {}).get("tags", []))
         self.assertIn('args += ["--models", MODEL]', text)
-        self.assertIn('TUNNEL = saved.get("tunnel") or "tailscale"', text)        # Tailscale stays the default
+        self.assertIn('CONNECTION = "google"', text)
         self.assertIn("tunnel.choose_connection(", text)                          # picked in a prompt, not code
         self.assertNotIn("npx", text)                                    # dsh runs only when asked (cell 6b)
 
@@ -3119,7 +3119,7 @@ class ConnectionChoice(unittest.TestCase):
 
     def test_menu(self):
         pick = lambda last, chat, *a: tunnel.choose_connection(last, chat=chat, ask=self.ask(*a), log=lambda *x: None)
-        self.assertEqual(pick(None, True, ""), ("both", "tailscale", True, False))       # first run: both
+        self.assertEqual(pick(None, True, ""), ("google", "google", False, False))
         self.assertEqual(pick("tailscale", True, ""), ("both", "tailscale", True, False))  # older notebooks
         self.assertEqual(pick("both", True, "3"), ("dsh", None, True, False))
         self.assertEqual(pick("both", True, "api new"), ("api", "tailscale", False, True))

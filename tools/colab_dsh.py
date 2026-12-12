@@ -5,13 +5,13 @@
 """Run the installed DeepSeek Harness with an automatic local Colab gateway."""
 import argparse
 import contextlib
-import signal
 import getpass
 import http.client
 import json
 import os
 from pathlib import Path
 import shutil
+import signal
 import subprocess
 import sys
 import tempfile
@@ -55,7 +55,7 @@ def main():
     parser.add_argument("--existing", action="store_true", help="Use a separately started gateway and hub key")
     parser.add_argument("--port", type=int, help="Local port (automatic for dsh, 8080 with --existing)")
     parser.add_argument("--dsh", default=shutil.which("dsh") or MAC_DSH)
-    parser.add_argument("--profile", default="tui", choices=("tui", "headless", "web"))
+    parser.add_argument("--profile", default="web", choices=("web", "headless", "tui"))
     parser.add_argument("args", nargs=argparse.REMAINDER, help="Arguments for dsh after --")
     args = parser.parse_args()
     if not shutil.which(args.dsh):
@@ -86,6 +86,8 @@ def launch(args, port, key):
         model = write_patch(patch, models, port)
         print(f"Using Colab model {model} on 127.0.0.1:{port}", file=sys.stderr)
         extra = args.args[1:] if args.args[:1] == ["--"] else args.args
+        if args.profile == "web":
+            extra = ["--host", "127.0.0.1", "--port", "0", *extra]
         return subprocess.call([args.dsh, "--profile", args.profile, "--patch", str(patch), *extra],
                                env=dict(os.environ, COLAB_LLM_API_KEY=key))
 

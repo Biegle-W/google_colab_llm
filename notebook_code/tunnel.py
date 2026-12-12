@@ -359,7 +359,7 @@ CONNECTIONS = (
                    "protects it)", "cloudflare", False),
     ("cloudflare-named", "OpenAI API over your own named Cloudflare tunnel (stable hostname)",
      "cloudflare-named", False),
-    ("google", "Google runtime gateway for local LLM clients (run tools/colab_gateway.py on your computer)",
+    ("google", "Google runtime gateway for local LLM clients (Mac launcher: Colab dsh.command)",
      "google", False),
 )
 API_ONLY = ("api", "cloudflare", "cloudflare-named")        # image / video notebooks: no dsh
@@ -391,7 +391,7 @@ def choose_connection(last=None, chat=True, ask=input, log=print):
     last = legacy.get(last, last)
     options = [(n, a) for n, a, _, _ in CONNECTIONS if chat or n in API_ONLY]
     if last not in [n for n, _ in options]:
-        last = options[0][0]
+        last = "google" if chat else options[0][0]
     pick, new_key = _menu("How do you want to connect to this model?", options, last, ask, log)
     _, _, api, dsh = next(c for c in CONNECTIONS if c[0] == pick)
     return pick, api, dsh, new_key

@@ -123,3 +123,67 @@ class Gateway(unittest.TestCase):
                 with urllib.request.urlopen(req, timeout=5) as r:
                     self.assertEqual(r.read(), body + b"\n\ndata: [DONE]\n\n")
                     self.assertEqual(r.headers["Content-Type"], "text/event-stream")
+
+    def test_managed_dsh_uses_separate_key_and_cleans_up(self):
+        from tools import colab_dsh
+        import socket
+        from unittest.mock import patch
+
+        kernel = Mock()
+        def iter_response(code):
+            yield [200, False, None]
+            yield b'{"data":[{"id":"demo","name":"Test","context_length":8192}]}'
+
+        kernel.request.side_effect = iter_response
+        with patch.object(gw, "Kernel", return_value=kernel), patch.object(gw, "source", wraps=gw.source) as source:
+            with gw.dsh_gateway(Mock(), 0, 1) as (port, key):
+                self.assertGreaterEqual(len(key), 32)
+                with self.assertRaises(SystemExit):
+                    colab_dsh.discover(port, "incorrect")
+                kernel.request.assert_not_called()
+                self.assertEqual(colab_dsh.discover(port, key)[0]["id"], "demo")
+                self.assertIsNone(source.call_args.args[0])
+                self.assertNotIn(key, kernel.request.call_args.args[0])
+            kernel.close.assert_called_once()
+            with socket.socket() as client:
+                self.assertNotEqual(client.connect_ex(("127.0.0.1", port)), 0)
+
+    def test_generated_llm_uses_google_without_prompt(self):
+        from notebook_code.make_engine_notebooks import build_notebook
+        for engine, chat in [("llama", True), ("comfyui", False)]:
+            cells = build_notebook(engine)["cells"]
+            code = next("".join(c["source"]) for c in cells if "tunnel.choose_connection(" in "".join(c["source"]))
+            self.assertEqual('CONNECTION = "google"' in code, chat)
+            if chat:
+                start = code.index("last_connection =")
+                end = code.index('if TUNNEL == "cloudflare-named"', start)
+                scope = dict(saved={"connect": "both"}, CONNECTION="google", tunnel=tunnel)
+                with unittest.mock.patch.object(tunnel, "choose_connection", side_effect=AssertionError):
+                    exec(code[start:end], scope)
+                self.assertEqual(scope["TUNNEL"], "google")
+                self.assertFalse(scope["OPEN_DSH"])
+
+    def test_dsh_launch_uses_local_web_and_temporary_overlay(self):
+        from tools import colab_dsh
+        from unittest.mock import patch
+        import sys
+
+        model = {"id": "demo", "name": "Test", "context_length": 8192}
+        def run(command, env):
+            self.assertEqual(command[1:3], ["--profile", "web"])
+            self.assertEqual(command[-4:], ["--host", "127.0.0.1", "--port", "0"])
+            self.assertEqual(env["COLAB_LLM_API_KEY"], "ephemeral")
+            overlay = Path(command[4]).read_text()
+            self.assertIn("http://127.0.0.1:4567/v1", overlay)
+            self.assertNotIn("ephemeral", overlay)
+            return 0
+
+        with (patch.object(sys, "argv", ["colab_dsh.py", "--project", "test", "--dsh", sys.executable]),
+              patch.object(colab_dsh, "Colab") as colab,
+              patch.object(colab_dsh, "dsh_gateway", return_value=contextlib.nullcontext((4567, "ephemeral"))) as start,
+              patch.object(colab_dsh, "discover", return_value=[model]),
+              patch.object(colab_dsh.signal, "signal"),
+              patch.object(colab_dsh.subprocess, "call", side_effect=run) as launch):
+            self.assertEqual(colab_dsh.main(), 0)
+            start.assert_called_once_with(colab.return_value, 0, 2)
+            self.assertFalse(Path(launch.call_args.args[0][4]).exists())

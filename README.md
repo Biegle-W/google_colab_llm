@@ -210,20 +210,47 @@ Notebooks mount Google Drive and keep **all durable state** under `MyDrive/colab
 Every session copies the model to the runtime's local disk before the engine loads it (reading weights off the Drive mount was too slow for some engines' startup timeouts). The copy comes from Drive when the model is saved there, otherwise from Hugging Face; when one route fails the other is tried at once, and a Hugging Face rate limit gets one 30 s retry, never a long wait (set `COLAB_LLM_WEIGHTS_FIRST=huggingface` to try Hugging Face first). A model fetched from Hugging Face is saved to Drive in the background when the local disk has room for it. A model that streams weights from SSD during inference (the DeepSeek Engram packs, a GGUF larger than memory) and is saved on Drive gets only its streamed files copied, with the rest linked from Drive. Fill Drive ahead of time on a CPU runtime (`notebooks/cpu/prepare_cpu.ipynb`), which waits out rate limits instead. The first run asks you to authorize Drive access. Set `REFRESH_WHEELS` / `REBUILD_LLAMA` in Drive settings to force updates.
 
 ## Remote access
-Cell 6 asks how you want to connect to the notebook's model (type a number; Enter keeps your last answer), so nothing in the notebook is edited:
+**LLM notebooks select Google automatically in cell 6.** This also applies when
+Drive holds an older tunnel setting. To use a different route, set `CONNECTION` to `ask` and run cell 6.
+Media notebooks keep their existing connection menu.
+
+### Start dsh on your Mac
+
+After the notebook says the hub is up, double-click [Colab dsh.command](<Colab dsh.command>) in Finder
+or run the following from the repository root.
+
+```sh
+uv run tools/colab_dsh.py
+```
+
+The launcher starts a private loopback gateway, discovers the notebook model and opens the local dsh web UI
+in your default browser. It supplies a fresh local key to dsh. The authenticated Colab kernel reads the hub key on the
+runtime. No hub key needs to be copied to your Mac. Your saved dsh settings stay unchanged.
+Press Ctrl+C in the launcher terminal to close dsh, its listener and its dedicated sessions. Closing the browser tab
+alone leaves dsh running. **Stop the hub and release the Colab runtime separately** when finished to stop compute usage.
+
+The launcher needs uv, DeepSeek Harness, the Colab CLI sign-in for the notebook account, and a Google Cloud
+project with the Colab API enabled. Pass `--project YOUR_PROJECT_ID`, set `GOOGLE_CLOUD_PROJECT` or
+`COLAB_QUOTA_PROJECT`, or save the project ID on one line in `~/.config/colab-gateway/project`.
+Use `--runtime runtimes/...` if multiple runtimes are active. For a single request, run
+`uv run tools/colab_dsh.py --profile headless -- "Reply with the word orchid."`
+Use `--dsh /path/to/dsh` if needed. The launcher picks an available port and allows two concurrent requests
+by default. Use `--workers 1` to reduce kernel memory use.
+
+### Other connections
 
 | Choice | What you get | URL | Who can reach it |
 |---|---|---|---|
-| 1. Both (default for LLMs) | The OpenAI API over Tailscale for your client harnesses, **and** the dsh web page over a Cloudflare quick tunnel | API: stable `https://colab-<engine>.<tailnet>.ts.net`; dsh: new `https://<words>.trycloudflare.com` link every session | API: only your tailnet. dsh: anyone with the link, which carries dsh's token |
+| 1. Both | The OpenAI API over Tailscale for your client harnesses, **and** the dsh web page over a Cloudflare quick tunnel | API: stable `https://colab-<engine>.<tailnet>.ts.net`; dsh: new `https://<words>.trycloudflare.com` link every session | API: only your tailnet. dsh: anyone with the link, which carries dsh's token |
 | 2. API over Tailscale | The OpenAI API only (default for image / video notebooks) | Stable tailnet URL | Only your tailnet |
 | 3. dsh web page only (LLMs) | A chat / agent page in any browser, like the Unsloth Studio notebook's link | New trycloudflare link | Anyone with the link + token |
 | 4. API over a Cloudflare quick tunnel | No account or key needed | New trycloudflare URL | Anyone with the URL; the API key protects the hub |
 | 5. API over a Cloudflare named tunnel | A tunnel in your Cloudflare dashboard + its token | Your stable hostname | Public; the API key protects the hub |
-| 6. Google runtime gateway (LLMs) | Chat and completion API through Colab's authenticated Jupyter WebSocket | `http://127.0.0.1:8080/v1` on your computer | Local clients with the hub key |
+| 6. Google runtime gateway (LLM default) | Chat and completion API through Colab's authenticated Jupyter WebSocket | `http://127.0.0.1:8080/v1` on your computer | Local clients with the hub key |
 
-**Google runtime gateway for a local LLM client**
+**Standalone gateway for other OpenAI-compatible clients**
 
-1. Choose **6** or type `google` in cell 6 of a generated LLM notebook. Leave the notebook's hub running.
+1. Run cell 6 with the default Google connection. Leave the hub running.
 2. On your computer, use the same Google account as the notebook. You need [uv](https://docs.astral.sh/uv/),
    the Colab CLI sign-in and a Google Cloud quota project with the [Colab API](https://developers.google.com/colab/api/reference/mcp)
    enabled. From the repository root, run the following command with your project ID.
@@ -238,11 +265,7 @@ Cell 6 asks how you want to connect to the notebook's model (type a number; Ente
 4. Stop the gateway with Ctrl+C. This closes its own sessions. Stop the hub in cell 9 and disconnect and
    delete the runtime in Colab when finished. The gateway never provisions or releases a runtime.
 
-For **DeepSeek Harness on the Mac**, leave the gateway running and start `python3 tools/colab_dsh.py`
-in another terminal. Enter the same hub key. The launcher reads the gateway's model list and applies a
-temporary provider overlay for this dsh process. Your saved desktop providers and default model stay unchanged.
-For a one-shot check, use `python3 tools/colab_dsh.py --profile headless -- "Reply with the word orchid."`
-Use `--dsh /path/to/dsh` if the executable is outside PATH and the standard Mac installation.
+To attach dsh to a separately started gateway, use `uv run tools/colab_dsh.py --existing` and the hub key.
 
 The first request opens a dedicated kernel and can take a minute. With multiple runtimes, add `--list` to see
 names, then replace it with `--runtime runtimes/...`. The gateway checks for a single runtime on demand,
@@ -576,3 +599,11 @@ Newest last. Every session adds a dated entry when it finishes something.
   across `tools/colab_mcp_headers.py`, `tools/colab_gateway.py`, and `tools/pull_results.py`. Added unit tests;
   all 265 tests pass (1 skipped without PyYAML) and all 66 notebooks pass the output check. Verified 0 active
   runtimes via Colab MCP; no GPU requested.
+
+- 2026-12-12 (Mac): Google is the automatic connection in all 33 LLM notebooks. Cell 6 offers an
+  `ask` setting for the previous menu. Media notebooks keep their existing choices. The Mac launcher starts
+  a private gateway and dsh together, with a fresh local bearer key and a temporary provider.
+  Verified the installed headless client returned `ORCHID` through a temporary CPU runtime with a mock
+  model and no key prompt. Verified the listener closed, deleted the CPU runtime and confirmed zero
+  remaining runtimes. The installed dsh build lacks the tui profile, so the launcher defaults to its web UI.
+  Verified the web listener separately on loopback. No GPU requested.

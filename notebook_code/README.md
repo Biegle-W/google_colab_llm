@@ -70,16 +70,13 @@ limits) and then get `503` with `Retry-After`; the load keeps going, so a retry 
 
 ## Connecting your harness
 
-Everything runs in Colab; your computer only runs the harness. Cell 6 prints the base URL, the API key and a
-ready-to-paste dsh provider block (`colab-<engine>`, chat models with their Colab context sizes), and saves the block
-to Drive as `access/dsh_<engine>.yaml`. Paste it into dsh's `settings.yaml` and set `COLAB_LLM_API_KEY` (the key is
-never written into the settings file). The URL is the same every session, so this is one-time per engine.
-Remote access defaults to **Tailscale Serve**: the auth key is prompted once and saved only under the user's
-private Drive (`access/tailscale_authkey`, gitignored). `TUNNEL = "cloudflare"` opens a Cloudflare quick tunnel
-instead (no account, new public URL each session, returned only once the hub answers through it), and
-`cloudflare-named` runs your own dashboard tunnel by token (`access/cloudflare_tunnel_token`). Public URLs are
-protected by the hub API key. The harness always runs on your own machine; no harness runs inside a notebook. Each notebook serves the one model picked in its `MODEL` dropdown
-(`serve --models <id>`), so requests for other models return 404 instead of starting a download.
+Cell 6 in LLM notebooks enables Google's runtime connection automatically. On your Mac, open
+`Colab dsh.command` or run `uv run tools/colab_dsh.py` to start dsh with its own local gateway.
+The launcher uses the signed-in Colab account and a temporary local key. Closing dsh leaves the runtime
+running. See [Remote access](../README.md#remote-access) for the quota project and standalone API setup.
+
+Set `CONNECTION` to `ask` for the Tailscale and Cloudflare menu. Media notebooks still default to
+Tailscale Serve. Each notebook serves the one model picked in its `MODEL` dropdown.
 
 Image clients call the same base URL:
 
