@@ -16,6 +16,7 @@ import os
 from pathlib import Path
 import queue
 import re
+import secrets
 import signal
 import sys
 import threading
@@ -108,7 +109,9 @@ def relay(encoded):
         return
     config = json.loads(Path(marker).read_text())
     key = Path(config["keyfile"]).read_text(encoding="utf-8-sig").strip()
-    if not hmac.compare_digest(hashlib.sha256(key.encode()).hexdigest(), digest):
+    # Standalone clients use the hub key. Managed dsh authenticates locally
+    # with a fresh key and the OAuth-authorized kernel reads the hub key here.
+    if digest is not None and not hmac.compare_digest(hashlib.sha256(key.encode()).hexdigest(), digest):
         emit("error", "The notebook and gateway API keys differ.")
         return
     conn = http.client.HTTPConnection("127.0.0.1", int(config["port"]), timeout=3600)
@@ -129,7 +132,8 @@ def relay(encoded):
 
 def source(key, method, path, body, marker=MARKER):
     import inspect
-    data = [marker, hashlib.sha256(key.encode()).hexdigest(), method, path,
+    digest = hashlib.sha256(key.encode()).hexdigest() if key is not None else None
+    data = [marker, digest, method, path,
             base64.b64encode(body).decode()]
     encoded = base64.b64encode(json.dumps(data).encode()).decode()
     return inspect.getsource(relay) + f"\nrelay('{encoded}')"
@@ -277,7 +281,8 @@ class Handler(BaseHTTPRequestHandler):
             return self.fail(429, "Gateway busy. Try again after the current request.")
         sent = False
         try:
-            code = source(self.server.key, self.command, path, body)
+            hub_key = None if getattr(self.server, "managed_dsh", False) else self.server.key
+            code = source(hub_key, self.command, path, body)
             with contextlib.closing(kernel.request(code)) as chunks:
                 status, stream, retry = next(chunks)
                 self.send_response(status)
@@ -292,6 +297,9 @@ class Handler(BaseHTTPRequestHandler):
                 for data in chunks:
                     self.wfile.write(b"%x\r\n" % len(data) + data + b"\r\n")
                 self.wfile.write(b"0\r\n\r\n")
+        except (BrokenPipeError, ConnectionResetError):
+            if not sent:
+                self.fail(502, "Colab disconnected.")
         except Exception as e:
             print("Gateway request failed", type(e).__name__, flush=True, file=sys.stderr)
             if not sent:
@@ -302,9 +310,38 @@ class Handler(BaseHTTPRequestHandler):
     do_GET = do_POST = handle_api
 
 
+@contextlib.contextmanager
+def gateway(colab, port, workers, key):
+    """Own the loopback listener and dedicated kernels, never the runtime."""
+    with ThreadingHTTPServer(("127.0.0.1", port), Handler) as server:
+        server.managed_dsh = key is None
+        server.key = secrets.token_urlsafe(32) if server.managed_dsh else key
+        server.pool = queue.LifoQueue()
+        kernels = [Kernel(colab) for _ in range(workers)]
+        for kernel in kernels:
+            server.pool.put(kernel)
+        try:
+            yield server
+        finally:
+            for kernel in kernels:
+                kernel.close()
+
+
+@contextlib.contextmanager
+def dsh_gateway(colab, port, workers):
+    with gateway(colab, port, workers, None) as server:
+        thread = threading.Thread(target=server.serve_forever, daemon=True)
+        thread.start()
+        try:
+            yield server.server_port, server.key
+        finally:
+            server.shutdown()
+            thread.join()
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--project", default=os.getenv("GOOGLE_CLOUD_PROJECT"))
+    parser.add_argument("--project", default=os.getenv("GOOGLE_CLOUD_PROJECT") or os.getenv("COLAB_QUOTA_PROJECT"))
     parser.add_argument("--list", action="store_true", help="List runtime names and exit")
     parser.add_argument("--runtime", help="Pin an existing runtimes/... name instead of auto-discovery")
     parser.add_argument("--port", type=int, default=8080)
@@ -312,7 +349,7 @@ def main():
     parser.add_argument("--key-file", type=Path, help="Local copy of the private hub API key")
     args = parser.parse_args()
     if not args.project:
-        parser.error("Set GOOGLE_CLOUD_PROJECT or pass --project.")
+        parser.error("Set GOOGLE_CLOUD_PROJECT, COLAB_QUOTA_PROJECT, or pass --project.")
     colab = Colab(args.project, args.runtime)
     if args.list:
         for runtime in colab.call("list_runtimes").get("runtimes", []):
@@ -322,21 +359,13 @@ def main():
            or getpass.getpass("Notebook hub API key: ")).strip()
     if len(key) < 24:
         parser.error("Use the full notebook hub API key from access/api_key.txt.")
-    pool = queue.LifoQueue()
-    kernels = [Kernel(colab) for _ in range(args.workers)]
-    for kernel in kernels:
-        pool.put(kernel)
-    with ThreadingHTTPServer(("127.0.0.1", args.port), Handler) as server:
-        server.key, server.pool = key, pool
-        signal.signal(signal.SIGTERM, signal.default_int_handler)
+    signal.signal(signal.SIGTERM, signal.default_int_handler)
+    with gateway(colab, args.port, args.workers, key) as server:
         print(f"Colab gateway http://127.0.0.1:{server.server_port}/v1", flush=True)
         try:
             server.serve_forever()
         except KeyboardInterrupt:
             pass
-        finally:
-            for kernel in kernels:
-                kernel.close()
 
 
 if __name__ == "__main__":

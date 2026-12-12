@@ -3557,3 +3557,67 @@ class PullResultsOffTheRuntime(unittest.TestCase):
             return mock.Mock(stdout=pr.BEGIN + "{}" + pr.END, stderr="")
         self.assertEqual(pr.pull_once("g4", "colab", run=run), {})
         self.assertEqual(seen[0][:4], ["colab", "exec", "-s", "g4"])
+
+    def test_pull_once_mcp_downloads_new_files_and_skips_unchanged(self):
+        import urllib.error
+        sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "tools"))
+        import pull_results as pr
+        tmp = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, tmp, True)
+        raw_dir, samples_dir = tmp / "raw", tmp / "samples"
+        samples_dir.mkdir(parents=True)
+        (samples_dir / "g4_keep.jpg").write_bytes(b"12345")
+
+        def call(tool, args):
+            self.assertEqual(tool, "list_runtimes")
+            return {"runtimes": [{"name": "runtimes/r1", "connectionInfo": {
+                "url": "https://r1.colab.dev/", "token": "tok123"}}]}
+
+        fetched = []
+
+        def fetch(url, headers):
+            self.assertEqual(headers, {"X-Colab-Runtime-Proxy-Token": "tok123"})
+            fetched.append(url)
+            if url == "https://r1.colab.dev/api/contents/content?content=1":
+                return json.dumps({"content": [
+                    {"name": "g4_results.jsonl", "path": "content/g4_results.jsonl", "type": "file", "size": 10},
+                    {"name": "ignore.txt", "path": "content/ignore.txt", "type": "file", "size": 5},
+                ]}).encode()
+            if url == "https://r1.colab.dev/api/contents/content/bench_samples?content=1":
+                return json.dumps({"content": [
+                    {"name": "g4_keep.jpg", "path": "content/bench_samples/g4_keep.jpg", "type": "file", "size": 5},
+                    {"name": "g4_new.jpg", "path": "content/bench_samples/g4_new.jpg", "type": "file", "size": 4},
+                ]}).encode()
+            if url == "https://r1.colab.dev/files/content/g4_results.jsonl":
+                return b'{"ok":1}\n\n'
+            if url == "https://r1.colab.dev/files/content/bench_samples/g4_new.jpg":
+                return b"jpeg"
+            raise urllib.error.HTTPError(url, 404, "Not Found", {}, None)
+
+        files = pr.pull_once_mcp(results_dir=str(raw_dir), samples_dir=str(samples_dir), call=call, fetch=fetch)
+        self.assertEqual(files, {"/content/g4_results.jsonl": b'{"ok":1}\n\n',
+                                 "/content/bench_samples/g4_new.jpg": b"jpeg"})
+        self.assertNotIn("https://r1.colab.dev/files/content/bench_samples/g4_keep.jpg", fetched)
+
+    def test_pull_once_mcp_handles_missing_runtime_and_missing_samples_dir(self):
+        import urllib.error
+        sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "tools"))
+        import pull_results as pr
+
+        self.assertIsNone(pr.pull_once_mcp(call=lambda t, a: {"runtimes": []}))
+
+        def call(tool, args):
+            self.assertEqual(tool, "get_runtime")
+            self.assertEqual(args, {"name": "runtimes/r2"})
+            return {"name": "runtimes/r2", "connectionInfo": {
+                "url": "https://r2.googleusercontent.com", "token": "t"}}
+
+        def fetch(url, headers):
+            if url.endswith("/api/contents/content?content=1"):
+                return json.dumps({"content": []}).encode()
+            raise urllib.error.HTTPError(url, 404, "Not Found", {}, None)
+
+        self.assertEqual(pr.pull_once_mcp(runtime="runtimes/r2", call=call, fetch=fetch), {})
+        with self.assertRaises(RuntimeError):
+            pr.mcp_connection(call=lambda t, a: {"runtimes": [{"name": "runtimes/bad", "connectionInfo": {
+                "url": "https://evil.example.com", "token": "t"}}]})

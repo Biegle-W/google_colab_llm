@@ -27,6 +27,7 @@ if SCOPE not in (creds.scopes or []):
 if not creds.valid:
     creds.refresh(Request())
 headers = {"Authorization": f"Bearer {creds.token}"}
-if os.environ.get("COLAB_QUOTA_PROJECT"):
-    headers["x-goog-user-project"] = os.environ["COLAB_QUOTA_PROJECT"]
+project = os.environ.get("COLAB_QUOTA_PROJECT") or os.environ.get("GOOGLE_CLOUD_PROJECT")
+if project:
+    headers["x-goog-user-project"] = project
 print(json.dumps(headers))

@@ -1,5 +1,6 @@
 __pycache__/
 *.pyc
+.DS_Store
 
 # Never commit private Colab Drive secrets if someone syncs/copies them into the repo
 hub/api_key

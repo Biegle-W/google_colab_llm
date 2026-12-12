@@ -30,8 +30,9 @@ engine log shows a fatal load error. DeepSeek is not in either queue: stage its 
 
 - `saver.py` writes each record to the runtime's jsonl and to Drive
   (`MyDrive/colab_model_server/bench_results/`, when mounted) with an fsync, the moment it is measured. Drive is
-  optional: run `python3 tools/pull_results.py --session <name>` on the Mac for the whole session instead, which
-  copies the jsonl and samples off the runtime every minute with no consent click.
+  optional: run `python3 tools/pull_results.py` on the Mac for the whole session instead (Colab MCP default, or
+  `--session <name>` for CLI fallback), which copies the jsonl and samples off the runtime every minute with no
+  consent click.
 - After each new record, copy it into `results/runs/<date>-<runtime>.csv` and commit and push it.
   Don't wait for the queue to finish.
 - `keepalive.py` touches the hub heartbeat so `notebook_code.idle_guard` doesn't release the VM while

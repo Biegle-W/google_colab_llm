@@ -36,8 +36,9 @@ sessions and one on the user's computer), so **read this whole section before to
 2. **No retry loops.** One request per GPU type when the user says go. If refused, stop and tell the user. Repeated
    requests got the account blocked before. Never send two GPU requests at once from different sessions.
 3. **Ask before starting an expensive GPU runtime** unless the user just told you to. Billing starts at assignment.
-4. **Never let a GPU runtime sit idle, and stop it when done** (Runtime → Disconnect and delete runtime, or
-   `colab stop`), then confirm nothing is left running (Manage sessions). Tell the user the moment a runtime is up.
+4. **Never let a GPU runtime sit idle, and stop it when done** (Colab MCP `delete_runtime`, `colab stop`, or
+   Runtime → Disconnect and delete runtime), then confirm nothing is left running (`list_runtimes` is empty / Manage
+   sessions). Tell the user the moment a runtime is up.
    Prestage files and build engines before connecting a GPU (or on a CPU runtime), and never let a GPU wait on a
    consent click.
 5. **Secrets** (HF token, Tailscale key, hub API key, Cloudflare token) live in Colab Secrets or the user's private
@@ -51,13 +52,15 @@ sessions and one on the user's computer), so **read this whole section before to
    fallback.
 9. **One download per set of weights:** engines that use the same weights are tested in the same runtime off one
    download (a combined notebook is fine). Never download the same weights again for another engine.
-10. **Get runtimes with the Colab CLI by default**; use the Colab website only when the CLI does not work (see
-    [Testing on Colab GPUs](#testing-on-colab-gpus)).
+10. **Manage runtimes with Google's Colab MCP server by default** (`list_runtimes`, `create_runtime`, `execute_code`,
+    `delete_runtime`); fall back to the Colab CLI when MCP is unavailable, and use the Colab website only when neither
+    works (see [Testing on Colab GPUs](#testing-on-colab-gpus)).
 11. **Save every result the moment it lands.** A GPU runtime can end at any time (idle guard, Colab reclaim), and
-    its disk goes with it. After each model finishes, get its row off the runtime: run `tools/pull_results.py
-    --session <name>` on the Mac for the whole run (it copies results and samples over the Colab CLI every minute,
-    no Drive click), and Drive (`MyDrive/colab_model_server/bench_results/`) too when it is mounted. Then add the row
-    to `results/results.csv`, run the tests, commit and push. Never keep results only on the runtime's `/content`.
+    its disk goes with it. After each model finishes, get its row off the runtime: run `python3 tools/pull_results.py`
+    on the Mac for the whole run (it pulls results and samples over Colab MCP / Jupyter HTTP every minute without
+    starting a kernel, or `--session <name>` over the Colab CLI, no Drive click), and Drive
+    (`MyDrive/colab_model_server/bench_results/`) too when it is mounted. Then add the row to `results/results.csv`,
+    run the tests, commit and push. Never keep results only on the runtime's `/content`.
 
 ### Developing
 
@@ -271,40 +274,47 @@ Builds are cached too: the first run builds/downloads and saves them; later runs
 
 ### Getting a GPU runtime
 
-Use the Colab CLI first (`colab new --gpu G4`, `colab new --gpu A100 --high-mem`; one request each, see the rules).
+Use **Google's Colab MCP server** first (`list_runtimes`, `list_runtime_specs`, `create_runtime`, `execute_code`,
+`delete_runtime`; one request per GPU type, see the rules and [Colab MCP server](#colab-mcp-server-set-up-2026-12-12)
+below). When MCP is unavailable, fall back to the Colab CLI (`colab new --gpu G4`, `colab new --gpu A100 --high-mem`).
 Since about 2026-11-23 the CLI has often refused GPUs with `503 Service Unavailable` (open reports:
 googlecolab/google-colab-cli#273, #282, #236 and googlecolab/colabtools#6289; the A100 worked again through the CLI
-on 2026-12-04). When the CLI refuses, the **Colab website** can still assign one: open the notebook on
-colab.research.google.com, set Runtime → Change runtime type **before** clicking Connect, and cancel after about
-15 minutes of "Allocating". Afterwards check Manage sessions: Colab can silently substitute another GPU and leave it
-running detached from the tab. A Drive mount (browser or `colab drivemount`) always needs the user's own click.
+on 2026-12-04). When neither MCP nor the CLI can assign one, the **Colab website** can still assign one: open the
+notebook on colab.research.google.com, set Runtime → Change runtime type **before** clicking Connect, and cancel after
+about 15 minutes of "Allocating". Afterwards check `list_runtimes` / Manage sessions: Colab can silently substitute
+another GPU and leave it running detached from the tab. A Drive mount (browser or `colab drivemount`) always needs the
+user's own click.
 
 ### Colab MCP server (set up 2026-12-12)
 
 Google's hosted Colab MCP server (`https://colaboratory.googleapis.com/mcp`,
-[reference](https://developers.google.com/colab/api/reference/mcp)) is registered in **Claude Code on the user's Mac**
-as the user-scope server `colab`, so any Claude Code session there (including a Remote Control session started from a
-project thread) has `mcp__colab__*` tools: `list_runtime_specs`, `list_runtimes`, `create_runtime`, `get_runtime`,
-`create_session`, `list_sessions`, `execute_code`, `delete_session`, `delete_runtime`, `get_subscription`. It works
-alongside the CLI and talks to the same runtimes, without a browser tab.
+[reference](https://developers.google.com/colab/api/reference/mcp)) is the default management path on the user's Mac,
+registered in both **Claude Code** (user-scope server `colab`) and **T3 Code** (local bridge using the same Colab CLI
+sign-in), exposing: `list_runtime_specs`, `list_runtimes`, `create_runtime`, `get_runtime`, `create_session`,
+`list_sessions`, `execute_code`, `delete_session`, `delete_runtime`, `get_subscription`. It talks to the same runtimes
+as the CLI and browser without needing a browser tab.
 
 - Auth: `tools/colab_mcp_headers.py` (installed on the Mac as `~/.local/bin/colab-mcp-headers`, run with the Colab
   CLI's Python) is the server's `headersHelper`. It reuses the Colab CLI's sign-in from the macOS keychain, so there is
   nothing else to sign in to; if the CLI is signed out, run `colab sessions` once. The endpoint also needs a quota
-  project: `COLAB_QUOTA_PROJECT=YOUR_PROJECT_ID` ("YOUR_PROJECT_NAME", Colab API enabled there on 2026-12-12).
-  Registered with `claude mcp add-json colab --scope user '{"type":"http","url":"https://colaboratory.googleapis.com/mcp","headersHelper":"COLAB_QUOTA_PROJECT=YOUR_PROJECT_ID /Users/YOUR_USERNAME/.local/bin/colab-mcp-headers","timeout":700000}'`.
+  project: `COLAB_QUOTA_PROJECT=YOUR_PROJECT_ID` ("YOUR_PROJECT_NAME", Colab API enabled there on 2026-12-12;
+  `GOOGLE_CLOUD_PROJECT` is also accepted by `tools/colab_mcp_headers.py`, `tools/colab_gateway.py`, and
+  `tools/pull_results.py`).
+  Registered in Claude Code with `claude mcp add-json colab --scope user '{"type":"http","url":"https://colaboratory.googleapis.com/mcp","headersHelper":"COLAB_QUOTA_PROJECT=YOUR_PROJECT_ID /Users/YOUR_USERNAME/.local/bin/colab-mcp-headers","timeout":700000}'`.
   Claude Code's own OAuth does not work here (Google's server has no dynamic client registration).
 - `create_runtime` takes `runtime: {"runtimeSpec": {"variant": "VARIANT_GPU", "accelerator": "G4", "shape":
   "SHAPE_STANDARD"}}` (A100 80 GB: `"A100"` + `"SHAPE_HIGHMEM"`; CPU: `"VARIANT_CPU"`, `"NONE"`), a `runtimeId` and a
   fresh UUID `requestId`. A CPU runtime was ready in 4 s. On `FAILED_PRECONDITION` (no capacity) **stop and tell the
   user**: the tool's own advice to try another spec or retry does not override rules 1-3. `DEADLINE_EXCEEDED` means
   creation is still running: repeat the identical call (same `requestId`) to wait for it, which is not a new request.
-- `execute_code` (pass `runtime` for a new session or `session` to reuse one) returns text only and closes after
-  300 s, interrupting the kernel: start long jobs (downloads, the hub, benchmarks) in the background and poll their
-  log, and keep a cell or job running so the idle guard and Colab do not reclaim the runtime (rule 4).
-- `delete_runtime` releases the runtime (rule 4), then check `list_runtimes` is empty. Results still come off the
-  runtime per rule 11 (`tools/pull_results.py` works on an MCP-created runtime once it is in `colab sessions`, or
-  copy files out with `execute_code`).
+- `execute_code` (pass `runtime` for a new session or `session` to reuse one, plus a fresh UUID `executionId` so a
+  `DEADLINE_EXCEEDED` call can reattach without running twice) returns text only and cuts off after 600 s: start long
+  jobs (downloads, the hub, benchmarks) in the background and poll their log, and keep a cell or job running so the
+  idle guard and Colab do not reclaim the runtime (rule 4).
+- File transfer & results: `get_runtime` returns `connectionInfo.url` and `X-Colab-Runtime-Proxy-Token` for direct
+  Jupyter HTTP downloads (`GET {url}/files/{path}`) and uploads (`PUT {url}/api/contents/{path}`) without spending
+  tool-output tokens. `python3 tools/pull_results.py` uses this path by default (rule 11).
+- `delete_runtime` releases the runtime (rule 4), then check `list_runtimes` is empty.
 - The cloud threads cannot call it directly yet (no claude.ai connector: that would need an OAuth client in the
   user's Google Cloud project); reach it through Remote Control on the Mac.
 
@@ -401,10 +411,11 @@ What to watch, because no GPU has run any of it yet:
 
 ### Recording results
 
-- While a GPU test runs, keep `python3 tools/pull_results.py --session <name>` running on the Mac (the runtime's name in
-  `colab sessions`; a browser-started runtime is attached as described in project memory / the Log). It writes
-  `results/runs/raw/*.jsonl` and `results/samples/incoming/` locally every minute and stops when the runtime is gone, so
-  a GPU test never needs the Drive consent click: untick `USE_DRIVE` in the notebook for Claude's test runs.
+- While a GPU test runs, keep `python3 tools/pull_results.py` running on the Mac (auto-discovers the active runtime
+  via Colab MCP and pulls files over Jupyter HTTP, or pass `--runtime runtimes/...` / `--session <name>` for CLI
+  fallback). It writes `results/runs/raw/*.jsonl` and `results/samples/incoming/` locally every minute and stops when
+  the runtime is gone, so a GPU test never needs the Drive consent click: untick `USE_DRIVE` in the notebook for
+  automated test runs.
 - Add one row per run to `results/results.csv` (columns: runtime,engine,model,kind,prefill_tok_s,ttft_s,
   prompt_tokens,decode_tok_s,cold_start_s,per_item_s,sample,date; runtime is `g4` / `a100` / `l4`), then
   `python3 -m notebook_code.results_table` to refresh the tables above, run the tests, commit and push.
@@ -558,3 +569,10 @@ Newest last. Every session adds a dated entry when it finishes something.
   reported `BrokenPipeError` and a session cleanup warning during shutdown. Deleted the runtime within 46 seconds
   of the request and verified no assignments remained via MCP and CLI. This was a connectivity check outside
   the benchmark catalog. Added a reusable dsh launcher and verified it separately with a local test server.
+- 2026-12-12 (Mac, Colab MCP): Switched rules 4, 10, 11 and GPU/result workflow docs to use Google's Colab MCP
+  server as the default management path (with Colab CLI and browser as fallbacks). Updated `tools/pull_results.py`
+  to pull result jsonl files and samples via Colab MCP + authenticated Jupyter HTTP by default (skipping unchanged
+  files by size, keeping `--session` CLI fallback), and unified `COLAB_QUOTA_PROJECT` / `GOOGLE_CLOUD_PROJECT`
+  across `tools/colab_mcp_headers.py`, `tools/colab_gateway.py`, and `tools/pull_results.py`. Added unit tests;
+  all 265 tests pass (1 skipped without PyYAML) and all 66 notebooks pass the output check. Verified 0 active
+  runtimes via Colab MCP; no GPU requested.
