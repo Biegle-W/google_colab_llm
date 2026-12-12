@@ -1,0 +1,343 @@
+# /// script
+# requires-python = ">=3.12"
+# dependencies = ["google-colab-cli==0.8.0", "requests>=2.32", "websocket-client>=1.8"]
+# ///
+"""Loopback OpenAI API for a Colab notebook. Never creates or deletes runtimes."""
+import argparse
+import base64
+import contextlib
+import datetime
+import getpass
+import hashlib
+import hmac
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+import json
+import os
+from pathlib import Path
+import queue
+import re
+import signal
+import sys
+import threading
+import time
+import uuid
+from urllib.parse import urlsplit
+
+MCP = "https://colaboratory.googleapis.com/mcp"
+MAX_BODY = 8 * 1024 * 1024
+GET = {"/health", "/v1/models", "/v1/hub/status"}
+POST = {"/v1/chat/completions", "/v1/completions"}
+MARKER = "/tmp/colab-llm-gateway.json"
+
+
+class GatewayError(Exception):
+    """Safe to return to the local client."""
+
+
+class Colab:
+    def __init__(self, project, runtime=None):
+        from colab_cli.auth import get_credentials
+        self.auth = get_credentials()
+        self.project = project
+        self.runtime = runtime
+        self.lock = threading.RLock()
+        self.cached = None
+        self.until = 0
+
+    def call(self, tool, **args):
+        with self.lock:
+            return self._call(tool, **args)
+
+    def _call(self, tool, **args):
+        response = self.auth.post(MCP, headers={"X-Goog-User-Project": self.project,
+                                  "Accept": "application/json, text/event-stream"},
+                                  json={"jsonrpc": "2.0", "id": 1, "method": "tools/call",
+                                        "params": {"name": tool, "arguments": args}},
+                                  timeout=60, allow_redirects=False)
+        reply = response.json()
+        result = reply.get("result", {})
+        if response.ok and tool == "delete_session" and "result" in reply and not result.get("isError"):
+            return
+        if not response.ok or result.get("isError") or "structuredContent" not in result:
+            raise GatewayError(f"Colab {tool} failed. Check Colab login and quota project.")
+        return result["structuredContent"]
+
+    def connection(self):
+        with self.lock:
+            if time.time() < self.until:
+                return self.cached
+            if self.runtime:
+                runtime = self.call("get_runtime", name=self.runtime)
+            else:
+                available = self.call("list_runtimes").get("runtimes", [])
+                if len(available) != 1:
+                    raise GatewayError("Start one notebook, or select its runtimes/... name with --runtime.")
+                runtime = available[0]
+            info = runtime["connectionInfo"]
+            url = info["url"].rstrip("/")
+            parsed = urlsplit(url)
+            if parsed.scheme != "https" or not (parsed.hostname or "").endswith(
+                    (".colab.dev", ".googleusercontent.com")):
+                raise GatewayError("Unexpected Colab proxy address.")
+            expiry = datetime.datetime.fromisoformat(info["expireTime"].replace("Z", "+00:00"))
+            self.cached = (url, {"X-Colab-Runtime-Proxy-Token": info["token"]}, runtime["name"])
+            self.until = min(time.time() + 60, expiry.timestamp() - 120)
+            return self.cached
+
+    def invalidate(self):
+        with self.lock:
+            self.until = 0
+
+
+# Only fixed Python and base64 data cross the execution boundary. The key stays
+# in the notebook's key file. History is disabled on the dedicated kernel.
+def relay(encoded):
+    import base64
+    import hashlib
+    import hmac
+    import http.client
+    import json
+    from pathlib import Path
+
+    def emit(*parts):
+        print(json.dumps(parts), flush=True)
+
+    marker, digest, method, path, data = json.loads(base64.b64decode(encoded))
+    if not Path(marker).is_file():
+        emit("error", "Select google in notebook cell 6.")
+        return
+    config = json.loads(Path(marker).read_text())
+    key = Path(config["keyfile"]).read_text(encoding="utf-8-sig").strip()
+    if not hmac.compare_digest(hashlib.sha256(key.encode()).hexdigest(), digest):
+        emit("error", "The notebook and gateway API keys differ.")
+        return
+    conn = http.client.HTTPConnection("127.0.0.1", int(config["port"]), timeout=3600)
+    try:
+        conn.request(method, path, base64.b64decode(data),
+                     {"Authorization": "Bearer " + key, "Content-Type": "application/json"})
+        response = conn.getresponse()
+        sse = response.getheader("Content-Type", "").startswith("text/event-stream")
+        emit("head", response.status, sse, response.getheader("Retry-After"))
+        seq = 0
+        while chunk := response.read1(32768):
+            emit("body", seq, base64.b64encode(chunk).decode())
+            seq += 1
+        emit("end", seq)
+    finally:
+        conn.close()
+
+
+def source(key, method, path, body, marker=MARKER):
+    import inspect
+    data = [marker, hashlib.sha256(key.encode()).hexdigest(), method, path,
+            base64.b64encode(body).decode()]
+    encoded = base64.b64encode(json.dumps(data).encode()).decode()
+    return inspect.getsource(relay) + f"\nrelay('{encoded}')"
+
+
+def frames(ws, code):
+    mid = uuid.uuid4().hex
+    header = dict(msg_id=mid, session=ws.client_id, username="gateway", version="5.3",
+                  date=datetime.datetime.now(datetime.timezone.utc).isoformat(), msg_type="execute_request")
+    ws.send(json.dumps(dict(header=header, parent_header={}, metadata={}, channel="shell",
+                            content=dict(code=code, silent=False, store_history=False,
+                                         user_expressions={}, allow_stdin=False, stop_on_error=True))))
+    pending = ""
+    seq = 0
+    ended = False
+    while True:
+        msg = json.loads(ws.recv())
+        if msg.get("parent_header", {}).get("msg_id") != mid:
+            continue
+        kind, content = msg["header"]["msg_type"], msg["content"]
+        if kind == "error":
+            raise GatewayError("Kernel relay failed. Check the notebook hub and Drive mount.")
+        if kind == "status" and content["execution_state"] == "idle":
+            if not ended or pending:
+                raise GatewayError("Incomplete kernel output.")
+            return
+        if kind != "stream" or content["name"] != "stdout":
+            continue
+        pending += content["text"]
+        while "\n" in pending:
+            line, pending = pending.split("\n", 1)
+            frame = json.loads(line)
+            if frame[0] == "error":
+                raise GatewayError(frame[1])
+            if frame[0] == "head":
+                yield frame[1:]
+            elif frame[0] in ("body", "end") and frame[1] == seq:
+                if frame[0] == "end":
+                    ended = True
+                else:
+                    seq += 1
+                    yield base64.b64decode(frame[2], validate=True)
+            else:
+                raise GatewayError("Lost kernel output.")
+
+
+class Kernel:
+    """Own a separate Jupyter kernel. A failed request is never replayed."""
+    def __init__(self, colab):
+        self.colab = colab
+        self.session = None
+        self.ws = None
+
+    def close(self):
+        if self.ws:
+            with contextlib.suppress(Exception):
+                self.ws.close(timeout=1)
+            self.ws = None
+        if self.session:
+            try:
+                self.colab.call("delete_session", name=self.session)
+            except Exception as e:
+                print("Could not confirm gateway session cleanup.", type(e).__name__, file=sys.stderr)
+            self.session = None
+
+    def request(self, code):
+        import requests
+        import websocket
+        try:
+            url, headers, runtime = self.colab.connection()
+            if self.session and not self.session.startswith(runtime + "/sessions/"):
+                self.close()
+            if not self.session:
+                sid = "gateway-" + uuid.uuid4().hex
+                self.session = runtime + "/sessions/" + sid
+                self.colab.call("create_session", parent=runtime, sessionId=sid)
+                r = requests.get(url + "/api/sessions", headers=headers, timeout=45,
+                                 allow_redirects=False)
+                r.raise_for_status()
+                self.kid = next(item["kernel"]["id"] for item in r.json() if item["name"] == sid)
+            # Renew between requests. Never replay a partially delivered completion.
+            if self.ws and (time.monotonic() - self.opened > 2700 or
+                            time.monotonic() - self.last_used > 60):
+                self.ws.close(timeout=1)
+                self.ws = None
+            endpoint = url.replace("https://", "wss://", 1) + "/api/kernels/" + self.kid
+            if self.ws is None:
+                sid = uuid.uuid4().hex
+                self.ws = websocket.create_connection(endpoint + "/channels?session_id=" + sid,
+                                                      header=headers, timeout=60, suppress_origin=True,
+                                                      redirect_limit=0)
+                if self.ws.status != 101:
+                    raise GatewayError(f"Handshake returned {self.ws.status}.")
+                self.ws.client_id = sid
+                self.ws.settimeout(120)
+                self.opened = time.monotonic()
+            yield from frames(self.ws, code)
+            self.last_used = time.monotonic()
+        except BaseException:
+            self.colab.invalidate()
+            self.close()
+            raise
+
+
+class Handler(BaseHTTPRequestHandler):
+    protocol_version = "HTTP/1.1"
+    timeout = 30
+
+    def log_message(self, *args):
+        pass  # Never log prompts, query strings or credentials.
+
+    def fail(self, status, message):
+        data = json.dumps({"error": {"message": message, "type": "gateway_error"}}).encode()
+        self.send_response(status)
+        self.send_header("Content-Type", "application/json")
+        self.send_header("Connection", "close")
+        self.send_header("Content-Length", str(len(data)))
+        self.end_headers()
+        self.wfile.write(data)
+
+    def handle_api(self):
+        self.close_connection = True
+        if not hmac.compare_digest(self.headers.get("Authorization", "").encode(),
+                                   ("Bearer " + self.server.key).encode()):
+            return self.fail(401, "A valid hub API key is required.")
+        path = urlsplit(self.path).path
+        if self.command == "GET":
+            if path not in GET and not re.fullmatch(r"/v1/models/[\w.%-]+", path):
+                return self.fail(404, "Unsupported endpoint.")
+            body = b""
+        else:
+            if path not in POST:
+                return self.fail(404, "Unsupported endpoint.")
+            length = self.headers.get("Content-Length", "")
+            if self.headers.get("Transfer-Encoding") or not re.fullmatch(r"[0-9]{1,10}", length):
+                return self.fail(400, "Supply a Content-Length.")
+            if not 0 < int(length) <= MAX_BODY:
+                return self.fail(413, "Request exceeds the 8 MiB limit or is empty.")
+            body = self.rfile.read(int(length))
+            if len(body) != int(length):
+                return self.fail(400, "Incomplete request.")
+        try:
+            kernel = self.server.pool.get_nowait()
+        except queue.Empty:
+            return self.fail(429, "Gateway busy. Try again after the current request.")
+        sent = False
+        try:
+            code = source(self.server.key, self.command, path, body)
+            with contextlib.closing(kernel.request(code)) as chunks:
+                status, stream, retry = next(chunks)
+                self.send_response(status)
+                self.send_header("Content-Type", "text/event-stream" if stream else "application/json")
+                self.send_header("Cache-Control", "no-store")
+                self.send_header("Connection", "close")
+                self.send_header("Transfer-Encoding", "chunked")
+                if retry and re.fullmatch(r"[0-9]+", retry):
+                    self.send_header("Retry-After", retry)
+                sent = True
+                self.end_headers()
+                for data in chunks:
+                    self.wfile.write(b"%x\r\n" % len(data) + data + b"\r\n")
+                self.wfile.write(b"0\r\n\r\n")
+        except Exception as e:
+            print("Gateway request failed", type(e).__name__, flush=True, file=sys.stderr)
+            if not sent:
+                self.fail(502, str(e) if isinstance(e, GatewayError) else "Colab connection failed.")
+        finally:
+            self.server.pool.put(kernel)
+
+    do_GET = do_POST = handle_api
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--project", default=os.getenv("GOOGLE_CLOUD_PROJECT"))
+    parser.add_argument("--list", action="store_true", help="List runtime names and exit")
+    parser.add_argument("--runtime", help="Pin an existing runtimes/... name instead of auto-discovery")
+    parser.add_argument("--port", type=int, default=8080)
+    parser.add_argument("--workers", type=int, choices=range(1, 5), default=1)
+    parser.add_argument("--key-file", type=Path, help="Local copy of the private hub API key")
+    args = parser.parse_args()
+    if not args.project:
+        parser.error("Set GOOGLE_CLOUD_PROJECT or pass --project.")
+    colab = Colab(args.project, args.runtime)
+    if args.list:
+        for runtime in colab.call("list_runtimes").get("runtimes", []):
+            print(runtime["name"], runtime["runtimeSpec"]["accelerator"])
+        return
+    key = (args.key_file.read_text() if args.key_file else os.getenv("COLAB_LLM_API_KEY")
+           or getpass.getpass("Notebook hub API key: ")).strip()
+    if len(key) < 24:
+        parser.error("Use the full notebook hub API key from access/api_key.txt.")
+    pool = queue.LifoQueue()
+    kernels = [Kernel(colab) for _ in range(args.workers)]
+    for kernel in kernels:
+        pool.put(kernel)
+    with ThreadingHTTPServer(("127.0.0.1", args.port), Handler) as server:
+        server.key, server.pool = key, pool
+        signal.signal(signal.SIGTERM, signal.default_int_handler)
+        print(f"Colab gateway http://127.0.0.1:{server.server_port}/v1", flush=True)
+        try:
+            server.serve_forever()
+        except KeyboardInterrupt:
+            pass
+        finally:
+            for kernel in kernels:
+                kernel.close()
+
+
+if __name__ == "__main__":
+    main()

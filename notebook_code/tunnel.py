@@ -1,4 +1,4 @@
-"""Remote access to the Colab hub: Tailscale (default) or a Cloudflare tunnel.
+"""Remote access to the Colab hub: Google runtime gateway, Tailscale or Cloudflare.
 
 - **Tailscale**: the Colab VM joins your tailnet with an auth key (userspace networking: Colab has no
   ``/dev/net/tun``), then ``tailscale serve`` proxies the hub over HTTPS on its MagicDNS name, so a harness
@@ -359,8 +359,27 @@ CONNECTIONS = (
                    "protects it)", "cloudflare", False),
     ("cloudflare-named", "OpenAI API over your own named Cloudflare tunnel (stable hostname)",
      "cloudflare-named", False),
+    ("google", "Google runtime gateway for local LLM clients (run tools/colab_gateway.py on your computer)",
+     "google", False),
 )
 API_ONLY = ("api", "cloudflare", "cloudflare-named")        # image / video notebooks: no dsh
+
+
+GATEWAY_MARKER = "/tmp/colab-llm-gateway.json"
+
+
+def configure_gateway(port=None, keyfile=None, marker=GATEWAY_MARKER):
+    """Publish just the hub port and key path to the gateway's separate kernel."""
+    import tempfile
+    if port is None:
+        try:
+            os.unlink(marker)
+        except FileNotFoundError:
+            pass
+        return
+    with tempfile.NamedTemporaryFile(mode="w", dir=os.path.dirname(marker), delete=False) as f:
+        json.dump({"port": int(port), "keyfile": str(keyfile)}, f)
+    os.replace(f.name, marker)
 
 
 def choose_connection(last=None, chat=True, ask=input, log=print):

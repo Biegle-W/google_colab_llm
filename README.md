@@ -216,6 +216,38 @@ Cell 6 asks how you want to connect to the notebook's model (type a number; Ente
 | 3. dsh web page only (LLMs) | A chat / agent page in any browser, like the Unsloth Studio notebook's link | New trycloudflare link | Anyone with the link + token |
 | 4. API over a Cloudflare quick tunnel | No account or key needed | New trycloudflare URL | Anyone with the URL; the API key protects the hub |
 | 5. API over a Cloudflare named tunnel | A tunnel in your Cloudflare dashboard + its token | Your stable hostname | Public; the API key protects the hub |
+| 6. Google runtime gateway (LLMs) | Chat and completion API through Colab's authenticated Jupyter WebSocket | `http://127.0.0.1:8080/v1` on your computer | Local clients with the hub key |
+
+**Google runtime gateway for a local LLM client**
+
+1. Choose **6** or type `google` in cell 6 of a generated LLM notebook. Leave the notebook's hub running.
+2. On your computer, use the same Google account as the notebook. You need [uv](https://docs.astral.sh/uv/),
+   the Colab CLI sign-in and a Google Cloud quota project with the [Colab API](https://developers.google.com/colab/api/reference/mcp)
+   enabled. From the repository root, run the following command with your project ID.
+
+   ```sh
+   uv run tools/colab_gateway.py --project YOUR_PROJECT_ID
+   ```
+
+3. At the hidden prompt, enter the full key from private Drive at `MyDrive/colab_model_server/access/api_key.txt`.
+   You can also supply it through `COLAB_LLM_API_KEY` or `--key-file` outside this repository.
+   Use the same key in your client with base URL `http://127.0.0.1:8080/v1` and a model ID from cell 6.
+4. Stop the gateway with Ctrl+C. This closes its own sessions. Stop the hub in cell 9 and disconnect and
+   delete the runtime in Colab when finished. The gateway never provisions or releases a runtime.
+
+The first request opens a dedicated kernel and can take a minute. With multiple runtimes, add `--list` to see
+names, then replace it with `--runtime runtimes/...`. The gateway checks for a single runtime on demand,
+caches discovery for up to a minute and refreshes credentials before expiry. Use `--port` to change the local
+port. The default is one in-flight request. Use `--workers 2` for two concurrent requests if memory permits.
+Each worker uses its own kernel. Excess requests return HTTP 429. Failed requests are never replayed automatically.
+
+Only loopback HTTP is exposed. The connection to Google uses TLS. The gateway runs a fixed Python relay in a
+separate kernel, so use only trusted runtimes. The notebook shares the hub port and key file path with the relay.
+Prompts and responses travel through Jupyter. The gateway supports `/health`, `/v1/hub/status`, model discovery,
+chat and text completions including SSE, with an 8 MiB request limit. Large outputs are subject to Jupyter limits.
+Use the existing tunnel options for browser access, media generation and clients on other devices.
+The image and video menus number Tailscale, quick tunnel and named tunnel 1, 2 and 3 respectively.
+
 
 Keys: add `TAILSCALE_AUTHKEY` (and `HF_TOKEN`, `CLOUDFLARE_TUNNEL_TOKEN`) once in Colab's Secrets panel (key icon, left sidebar) and no notebook asks for them. Otherwise cell 6 asks in a hidden input box and keeps the key on **your private Google Drive** (`MyDrive/colab_model_server/access/tailscale_authkey.txt`, which the Drive app on a phone opens); type e.g. `1 new` at the prompt to replace it. The hub API key is also Drive-only (`access/api_key.txt`). Nothing secret is ever written into a notebook or this repository.
 
@@ -493,3 +525,23 @@ Newest last. Every session adds a dated entry when it finishes something.
   `YOUR_PROJECT_ID`. Tested on a CPU runtime: created in 4 s, ran code (2 vCPU, 12 GB RAM, 225 GB disk), deleted,
   `list_runtimes` empty. The account shows as Colab Pro, eligible for G4, A100 (standard and High-RAM), L4, T4 and
   TPU v5e/v6e; H100 not eligible. No GPU was requested.
+- 2026-12-12 (Mac, Codex): Verified main at dbbf135. All 66 notebooks were free of outputs. Test discovery
+  passed 258 tests and skipped one. The skipped provider YAML test passed separately with PyYAML via uv.
+  Colab reported no active sessions. No GPU requested. The G4 test in row 7 remains pending.
+- 2026-12-12 (Mac, Codex): Registered Google's Colab MCP server for this T3 project through a local bridge
+  using Colab CLI authentication. Verified tool discovery, subscription, runtime specs and zero active runtimes
+  through the bridge. No runtime requested.
+- 2026-12-12 (Mac, standard CPU): Tested a mock OpenAI server on runtime loopback port 8765. With the MCP
+  runtime token, Jupyter status and file access worked. Both the port-specific hostname and the Jupyter
+  /proxy/8765/ path returned 404 for model listing and chat. A temporary Mac loopback HTTP adapter used
+  authenticated Jupyter WebSocket kernel execution to relay the mock SSE stream. The Mac client received
+  three chunks at 0.19, 0.99 and 1.79 s and [DONE] at 2.59 s. The MCP execution call did not return promptly
+  despite starting the server. No real inference or token rollover tested. Deleted the runtime and verified
+  zero active sessions. No adapter installed.
+- 2026-12-12 (Mac, standard CPU): Added the Google runtime gateway as choice 6 in all 33 generated LLM
+  notebooks. Kept the existing defaults and media options. The Mac gateway uses a separate Colab session per
+  worker and matches the Jupyter client ID to the WebSocket session ID. Tested a mock model on Colab with
+  missing-key rejection, model listing, JSON echo and streaming while another request ran. The warm stream
+  delivered events at 0.20, 0.60, 1.00 and 1.40 seconds. Verified gateway sessions closed, deleted the test
+  runtime and confirmed no runtimes remained. No GPU inference or hour-long token rollover tested.
+  All 263 tests passed with PyYAML. All 66 notebooks passed the output check.

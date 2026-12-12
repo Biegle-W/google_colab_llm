@@ -1174,6 +1174,8 @@ class StrataStartChecks(unittest.TestCase):
             return self.codes.pop(0) if len(self.codes) > 1 else self.codes[0]
 
     class Store:
+        progress = {}
+
         def resolve(self, entry, protect=()):
             return "/models/x"
 

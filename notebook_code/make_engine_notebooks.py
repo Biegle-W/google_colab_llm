@@ -450,7 +450,6 @@ def build_notebook(engine: str, runtime: str | None = None, model: str | None = 
             "print(\"Saved settings →\", WS.settings_path)",
             "print(\"MODEL    =\", MODEL, \"(the only model downloaded and served)\" if SERVE_ONLY_SELECTED else \"(prefetched; others load on request)\")",
             "print(\"ENGINE   =\", ENGINE)",
-            "print(\"Tailscale key file (private Drive, not git):\", WS.hub / \"tailscale_authkey.txt\")",
         ]),
         _md([f"## 4. Install {title} (built or downloaded once, then restored from Drive)"]),
         _code([
@@ -549,7 +548,7 @@ def build_notebook(engine: str, runtime: str | None = None, model: str | None = 
             "    print(f\"{mid}: saved to Drive in {(time.time() - t0) / 60:.1f} min\")",
         ]),
         _md([
-            "## 6. Start the hub and open the tunnel",
+            "## 6. Start the hub and choose a connection",
             "",
             "Re-running this cell restarts the hub. Secrets stay on **your private Google Drive** "
             "(`MyDrive/colab_model_server/access/`), never in this public GitHub repo or in settings JSON:",
@@ -558,7 +557,7 @@ def build_notebook(engine: str, runtime: str | None = None, model: str | None = 
             "- `access/tailscale_authkey.txt` — Tailscale auth key (asked once, then reused; open or edit it in the Drive app)",
             "- `access/cloudflare_tunnel_token.txt` — only for the named Cloudflare tunnel (asked once, then reused)",
             "",
-            "**Tailscale** (default): create a **reusable + ephemeral** key at "
+            "**If using Tailscale** (default): create a **reusable + ephemeral** key at "
             "[Tailscale Keys](https://login.tailscale.com/admin/settings/keys) and join the machine your "
             "harness runs on to the same tailnet.",
             "",
@@ -570,6 +569,8 @@ def build_notebook(engine: str, runtime: str | None = None, model: str | None = 
             "**When this cell runs it asks in its output how you want to connect, so you never edit code** "
             "(type a number; Enter keeps your last answer):",
             "",
+            *([] if is_image else ["- **Google runtime gateway** (choice 6). Run `tools/colab_gateway.py` on your "
+                                  "computer for a local LLM API without Tailscale or Cloudflare."]),
             "- **OpenAI API over Tailscale**: for client harnesses on your own machines (default).",
             "- **dsh web page over a Cloudflare quick tunnel** (LLM notebooks): a chat and agent page you open in "
             "any browser, like the Unsloth Studio notebook's link (cell 6b starts it).",
@@ -578,9 +579,9 @@ def build_notebook(engine: str, runtime: str | None = None, model: str | None = 
             "Then it asks for any key or token Drive does not have yet, in a hidden input box. Type e.g. "
             "`1 new` to replace a saved key.",
             "",
-            "**Cloudflare quick tunnel** (choice 2): nothing to set up, like Unsloth Studio's notebook. "
+            "**Cloudflare quick tunnel** (choice 2 for media, 4 for chat): nothing to set up, like Unsloth Studio's notebook. "
             "The URL is public and changes every session, so update your harness each time; the hub's API key "
-            "is what keeps others off your GPU. The named tunnel (choice 3) uses one you created in the Cloudflare "
+            "is what keeps others off your GPU. The named tunnel (choice 3 for media, 5 for chat) uses one you created in the Cloudflare "
             "dashboard (public hostname → `http://127.0.0.1:8000`) for a stable URL.",
             "",
             "Your harness runs on **your own machine**, not here: point it at the Base URL this cell prints.",
@@ -589,6 +590,9 @@ def build_notebook(engine: str, runtime: str | None = None, model: str | None = 
             "import json, requests, time",
             "from notebook_code import keyfile, tunnel, provider",
             "",
+            "tunnel.configure_gateway()  # clear a previous connection before restarting",
+            "if globals().get('tunnel_proc') is not None and tunnel_proc.poll() is None:",
+            "    tunnel_proc.terminate()  # close this notebook's previous API tunnel before restarting the hub",
             "subprocess.run(\"pkill -TERM -f '[n]otebook_code serve'; "
             "pkill -TERM -f '[t]ailscaled.*colab-llm-tailscale'\", shell=True)",
             "time.sleep(3)",
@@ -641,7 +645,12 @@ def build_notebook(engine: str, runtime: str | None = None, model: str | None = 
             "                  \"cf_hostname\": CF_HOSTNAME})",
             "tunnel_proc = None",
             "if TUNNEL is None:",
-            "    BASE = f\"http://127.0.0.1:{PORT}\"   # no API tunnel: only this runtime (and dsh) reach the hub",
+            "    BASE = f\"http://127.0.0.1:{PORT}\"   # only this runtime and dsh reach the hub",
+            "elif TUNNEL == 'google':",
+            "    tunnel.configure_gateway(PORT, WS.hub / 'api_key')",
+            "    BASE = 'http://127.0.0.1:8080'",
+            "    print('On your computer, run: uv run tools/colab_gateway.py --project YOUR_GOOGLE_CLOUD_PROJECT')",
+            "    print('Use the same Colab account and hub key. See README → Remote access.')",
             "elif TUNNEL == \"tailscale\":",
             "    TS_AUTHKEY = tunnel.load_or_ask_tailscale_authkey(str(WS.hub / \"tailscale_authkey\"),",
             "                                                      refresh=REFRESH_TS_KEY or NEW_KEY)",
@@ -673,14 +682,14 @@ def build_notebook(engine: str, runtime: str | None = None, model: str | None = 
             "WS.save_endpoint(BASE + \"/v1\", API_KEY, G[\"name\"], [m[\"id\"] for m in MODELS])",
             "",
             "# Off: the key prints masked, so a shared notebook or screenshot does not leak it. The full key is in",
-            "# your private Drive: colab_model_server/hub/api_key.txt (also in endpoint.json next to it).",
+            "# your private Drive: colab_model_server/access/api_key.txt (also in endpoint.json next to it).",
             "SHOW_API_KEY = False  # @param {type:\"boolean\"}",
             "KEY_SHOWN = API_KEY if SHOW_API_KEY else keyfile.mask(API_KEY)",
-            "KEY_FOR_SHELL = API_KEY if SHOW_API_KEY else \"<paste the key from Drive: colab_model_server/hub/api_key.txt>\"",
+            "KEY_FOR_SHELL = API_KEY if SHOW_API_KEY else \"<paste the key from Drive: colab_model_server/access/api_key.txt>\"",
             "print(\"Engine   :\", ENGINE)",
             "print(\"Connect  :\", CONNECT, f\"(API over {TUNNEL})\" if TUNNEL else \"(no API tunnel)\")",
             "print(\"Base URL :\", BASE + \"/v1\")",
-            "print(\"API key  :\", KEY_SHOWN, \"\" if SHOW_API_KEY else \"(masked; full key: Drive colab_model_server/hub/api_key.txt, or tick SHOW_API_KEY)\")",
+            "print(\"API key  :\", KEY_SHOWN, \"\" if SHOW_API_KEY else \"(masked; full key: Drive colab_model_server/access/api_key.txt, or tick SHOW_API_KEY)\")",
             "print(f\"Models   : {', '.join(m['id'] for m in MODELS)}\")",
             "print(\"Endpoint →\", WS.hub / \"endpoint.json\")",
             "if TUNNEL == \"tailscale\" and not TS_FUNNEL:",
@@ -915,6 +924,7 @@ def build_notebook(engine: str, runtime: str | None = None, model: str | None = 
         ]),
         _md(["## 9. Stop"]),
         _code([
+            "tunnel.configure_gateway()",
             "hub_proc.terminate()        # stops the hub and the engine it started",
             "try:",
             "    from notebook_code import dsh_web",
@@ -939,7 +949,7 @@ def build_notebook(engine: str, runtime: str | None = None, model: str | None = 
             "",
             "### Connecting your harness",
             "",
-            "**Tailscale** (choice 1, default, private):",
+            "**Tailscale** (API only or with dsh):",
             "",
             "1. Create a **reusable + ephemeral** auth key: "
             "https://login.tailscale.com/admin/settings/keys",
@@ -952,12 +962,12 @@ def build_notebook(engine: str, runtime: str | None = None, model: str | None = 
             "printed `https://….ts.net/v1` URL with the API key. The harness (dsh or any OpenAI client) "
             "runs there, never in this notebook.",
             "",
-            "**Cloudflare quick tunnel** (choice 2): no account or key. Cell 6 prints a public "
+            "**Cloudflare quick tunnel** (choice 2 for media, 4 for chat): no account or key. Cell 6 prints a public "
             "`https://….trycloudflare.com/v1` URL once the hub answers through it; it changes every session, and "
             "anyone with it reaches the hub, which still requires the API key. Quick tunnels are a free "
             "best-effort Cloudflare service with no uptime guarantee.",
             "",
-            "**Cloudflare named tunnel** (choice 3): create a tunnel in the Cloudflare "
+            "**Cloudflare named tunnel** (choice 3 for media, 5 for chat): create a tunnel in the Cloudflare "
             "dashboard (Zero Trust → Networks → Tunnels), add a public hostname pointing to "
             "`http://127.0.0.1:8000`; cell 6 then asks for the hostname and, once, the tunnel token "
             "(saved to `access/cloudflare_tunnel_token` on private Drive).",
