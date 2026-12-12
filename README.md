@@ -241,6 +241,35 @@ colab.research.google.com, set Runtime → Change runtime type **before** clicki
 15 minutes of "Allocating". Afterwards check Manage sessions: Colab can silently substitute another GPU and leave it
 running detached from the tab. A Drive mount (browser or `colab drivemount`) always needs the user's own click.
 
+### Colab MCP server (set up 2026-12-12)
+
+Google's hosted Colab MCP server (`https://colaboratory.googleapis.com/mcp`,
+[reference](https://developers.google.com/colab/api/reference/mcp)) is registered in **Claude Code on the user's Mac**
+as the user-scope server `colab`, so any Claude Code session there (including a Remote Control session started from a
+project thread) has `mcp__colab__*` tools: `list_runtime_specs`, `list_runtimes`, `create_runtime`, `get_runtime`,
+`create_session`, `list_sessions`, `execute_code`, `delete_session`, `delete_runtime`, `get_subscription`. It works
+alongside the CLI and talks to the same runtimes, without a browser tab.
+
+- Auth: `tools/colab_mcp_headers.py` (installed on the Mac as `~/.local/bin/colab-mcp-headers`, run with the Colab
+  CLI's Python) is the server's `headersHelper`. It reuses the Colab CLI's sign-in from the macOS keychain, so there is
+  nothing else to sign in to; if the CLI is signed out, run `colab sessions` once. The endpoint also needs a quota
+  project: `COLAB_QUOTA_PROJECT=YOUR_PROJECT_ID` ("YOUR_PROJECT_NAME", Colab API enabled there on 2026-12-12).
+  Registered with `claude mcp add-json colab --scope user '{"type":"http","url":"https://colaboratory.googleapis.com/mcp","headersHelper":"COLAB_QUOTA_PROJECT=YOUR_PROJECT_ID /Users/YOUR_USERNAME/.local/bin/colab-mcp-headers","timeout":700000}'`.
+  Claude Code's own OAuth does not work here (Google's server has no dynamic client registration).
+- `create_runtime` takes `runtime: {"runtimeSpec": {"variant": "VARIANT_GPU", "accelerator": "G4", "shape":
+  "SHAPE_STANDARD"}}` (A100 80 GB: `"A100"` + `"SHAPE_HIGHMEM"`; CPU: `"VARIANT_CPU"`, `"NONE"`), a `runtimeId` and a
+  fresh UUID `requestId`. A CPU runtime was ready in 4 s. On `FAILED_PRECONDITION` (no capacity) **stop and tell the
+  user**: the tool's own advice to try another spec or retry does not override rules 1-3. `DEADLINE_EXCEEDED` means
+  creation is still running: repeat the identical call (same `requestId`) to wait for it, which is not a new request.
+- `execute_code` (pass `runtime` for a new session or `session` to reuse one) returns text only and closes after
+  300 s, interrupting the kernel: start long jobs (downloads, the hub, benchmarks) in the background and poll their
+  log, and keep a cell or job running so the idle guard and Colab do not reclaim the runtime (rule 4).
+- `delete_runtime` releases the runtime (rule 4), then check `list_runtimes` is empty. Results still come off the
+  runtime per rule 11 (`tools/pull_results.py` works on an MCP-created runtime once it is in `colab sessions`, or
+  copy files out with `execute_code`).
+- The cloud threads cannot call it directly yet (no claude.ai connector: that would need an OAuth client in the
+  user's Google Cloud project); reach it through Remote Control on the Mac.
+
 ### Planned test block
 
 The notebooks are self-contained (the hub code is packed into the collapsed cell 2): open one, pick the runtime it
@@ -458,3 +487,9 @@ Newest last. Every session adds a dated entry when it finishes something.
   (111 GB) + Unsloth's DSpark drafter (8 GB) and 6 MB metadata shard in `shared/` = 239 GB, the only set that fits
   the G4 disk; Hugging Face first (`weights_first`), Drive (`models/deepseek-strata-ist-2.00`, which already holds the
   IQ1_M shards and Engram) as the fallback. `--dspark none` as in the 76 tok/s reference run. Not run on a GPU yet.
+- 2026-12-12 (cloud + Mac): **Colab MCP server** connected (see [Colab MCP server](#colab-mcp-server-set-up-2026-12-12)).
+  Google's hosted `colaboratory.googleapis.com/mcp` is registered in Claude Code on the Mac (user scope, `colab`), with
+  `tools/colab_mcp_headers.py` reusing the Colab CLI's keychain sign-in and the Colab API enabled in the quota project
+  `YOUR_PROJECT_ID`. Tested on a CPU runtime: created in 4 s, ran code (2 vCPU, 12 GB RAM, 225 GB disk), deleted,
+  `list_runtimes` empty. The account shows as Colab Pro, eligible for G4, A100 (standard and High-RAM), L4, T4 and
+  TPU v5e/v6e; H100 not eligible. No GPU was requested.
