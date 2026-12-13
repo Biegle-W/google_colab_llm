@@ -18,7 +18,6 @@ usual way (README, "Recording results").
 import argparse
 import base64
 import fnmatch
-import glob
 import json
 import os
 import subprocess

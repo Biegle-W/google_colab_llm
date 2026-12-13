@@ -20,7 +20,16 @@ def _append(path, line):
 
 def save(rec, local_path):
     rec.setdefault("saved_at", time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()))
-    line = json.dumps(rec) + "\n"
+    from notebook_code.privacy import clean
+
+    def safe(value):
+        if isinstance(value, dict):
+            return {k: safe(v) for k, v in value.items()}
+        if isinstance(value, list):
+            return [safe(v) for v in value]
+        return clean(value) if isinstance(value, str) else value
+
+    line = json.dumps(safe(rec)) + "\n"
     _append(local_path, line)
     where = [local_path]
     if os.path.isdir(os.path.dirname(DRIVE_RESULTS)):

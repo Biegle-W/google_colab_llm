@@ -16,7 +16,6 @@ A rejected candidate leaves the pin where it was and is reported. A pin that mov
 import argparse
 import datetime
 import json
-import os
 import re
 import subprocess
 import sys
@@ -284,7 +283,7 @@ def regenerate_and_test():
     steps = [[sys.executable, "-m", "notebook_code.make_engine_notebooks"],
              [sys.executable, "-m", "notebook_code.results_table"],
              [sys.executable, "tools/check_notebooks.py"],
-             [sys.executable, "-m", "unittest", "notebook_code.tests.test_units", "notebook_code.tests.test_hub"]]
+             [sys.executable, "-m", "unittest", "discover", "-s", "notebook_code/tests", "-t", "."]]
     for cmd in steps:
         r = subprocess.run(cmd, cwd=ROOT, capture_output=True, text=True)
         if r.returncode:

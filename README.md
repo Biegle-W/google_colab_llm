@@ -65,9 +65,13 @@ sessions and one on the user's computer), so **read this whole section before to
 
 ### Developing
 
-- Tests must pass before any commit: `python3 -m unittest discover -s notebook_code/tests -t .`
+- Run the full local suite before any commit. With PyYAML and requests installed, run
+  `python3 -m unittest discover -s notebook_code/tests -t .`. For an isolated environment, run
+  `uv run --no-project --with pyyaml --with requests python -m unittest discover -s notebook_code/tests -t .`.
+  Tests use loopback servers and simulated engines. They do not allocate Colab runtimes.
 - Notebooks are generated: edit `notebook_code/`, then `python3 -m notebook_code.make_engine_notebooks`. Never edit
-  a notebook by hand.
+  a notebook by hand. Add new runtime modules and workflow files to the generator’s package lists.
+  Review any unplanned notebooks the generator reports before retiring them.
 - Engine versions are pinned in `notebook_code/engine_versions.json`; check and apply updates with
   `python3 tools/engine_updates.py` (`--apply` also regenerates the notebooks and README and runs the tests).
 - The results tables below are generated from `results/results.csv` by `python3 -m notebook_code.results_table`:
@@ -680,3 +684,9 @@ Newest last. Every session adds a dated entry when it finishes something.
   generated notebook index. Verified the packaged worker locally with a tiny CPU model, then tested the
   installed Mac dsh with the actual tokenizer and simulated output. The earlier live T4 run used a temporary
   adapter. The packaged notebook still needs its own GPU benchmark.
+- 2026-12-13 (Mac): Archived the [five T4 test sessions](results/runs/t4/README.md) with per-session
+  CSVs and available logs. The temporary adapter measurements remain separate from notebook benchmarks.
+- 2026-12-13 (Mac): Audited hub shutdown, idle activity, generated notebooks, benchmark queues and result
+  archives. Restricted notebook contents to named runtime files and protected unrecognized notebooks during
+  regeneration. Limited queue cleanup to owned hubs and local model caches. Removed obsolete patch and
+  heartbeat scripts. CI and the engine updater now run the full local test suite. No GPU was requested.

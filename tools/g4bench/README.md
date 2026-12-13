@@ -1,22 +1,23 @@
 # G4 benchmark queue (run inside a Colab notebook)
 
-Helpers a Claude session uses to test many engines back to back on one Colab GPU runtime, downloading weights
-straight from Hugging Face (no Drive). Started from a G4 notebook's code cell 1 (after the hub-code cell):
+Use a fresh notebook runtime with Drive disabled for the multi-model queues. These helpers run
+inside the selected notebook and use its hub settings. Start the G4 chat queue from the
+[llama.cpp Q8 notebook](../../notebooks/g4-rtx-pro6000/llama/qwen4-35b-a3b-q8.ipynb).
+After unpacking the hub, copy the queue tools into the runtime.
 
-    import subprocess; subprocess.run("cd /content && git clone -q --depth 1 -b <branch> https://github.com/Biegle-W/google_colab_llm.git g4bench_repo && cp -r g4bench_repo/tools/g4bench /content/", shell=True)
-    subprocess.Popen("cd /content && git clone -q --depth 1 -b main https://github.com/Biegle-W/google_colab_llm.git repo_main && nohup python3 -u g4bench/bgbuild.py > bgbuild.log 2>&1 &", shell=True)
+```python
+import shutil, subprocess
+subprocess.run(["git", "clone", "--depth", "1", "-b", "main",
+                "https://github.com/Biegle-W/google_colab_llm.git", "/content/repo_main"], check=True)
+shutil.copytree("/content/repo_main/tools/g4bench", "/content/g4bench")
+```
 
-`fixcat.py` is no longer needed: main's catalog names the Qwen4 shards. `g4queue.py` is the 2026-12-05 queue (it still adds
-Basalt's first Qwen4 pack); for the next G4 run, use the planned test block in the main README. Clone `-b main`.
+Once the notebook's own hub is up, run `exec(open('/content/g4bench/g4queue.py').read())` in a new cell.
+The queue installs the remaining engines in a background thread and measures cold start, prefill and decode, switches engines and saves results to
+`/content/g4_results.jsonl`. It uses the notebook catalog and pinned builds. Keep the notebook and
+queue tools on the same revision. Only known local model caches are eligible for removal.
 
-then, once the notebook's own hub is up, `exec(open('/content/g4bench/g4queue.py').read())` in a new cell.
-
-- `bgbuild.py`: builds every engine of the queue in the background (writes `/content/built_<engine>` markers).
-- `g4queue.py`: measures the notebook's model, then switches the hub to each queued engine + model, measures cold
-  start, prefill and decode (`bench.py`), deletes the model and moves on. Results go to `/content/g4_results.jsonl`.
-
-A100 80 GB: start from `notebooks/a100/diffusers/flux-schnell.ipynb` with only the clone line in cell 1 (no
-`bgbuild.py`: `a100queue.py` installs ComfyUI, Maya and Strata itself in the background), then
+A100 80 GB: start from `notebooks/a100/diffusers/flux-schnell.ipynb` with the tool-copy block above, then
 `exec(open('/content/g4bench/a100queue.py').read())`. Image and video models are timed cold plus warm runs;
 results go to `/content/a100_results.jsonl`.
 
@@ -24,7 +25,7 @@ G4 image/video set: start from `notebooks/g4-rtx-pro6000/diffusers/flux-schnell.
 `os.environ["BENCH_RT"] = "g4"` before the exec. It runs Flux Schnell, FLUX.3 Klein, MiniMax H3 image + video,
 Qwen-Image 2.1 turbo + full and Wan 2.2 5B. Results go to `/content/g4_results.jsonl`.
 The runner never deletes anything under `/content/drive`, and it stops waiting on a model the moment the hub or
-engine log shows a fatal load error. DeepSeek is not in either queue: stage its 230+ GB on a CPU runtime first.
+engine log shows a fatal load error. The G4 chat queue includes a 230+ GB download. Check available disk space and runtime budget before starting it.
 
 ## Results are saved as they are measured
 
@@ -35,7 +36,7 @@ engine log shows a fatal load error. DeepSeek is not in either queue: stage its 
   consent click.
 - After each new record, copy it into `results/runs/<date>-<runtime>.csv` and commit and push it.
   Don't wait for the queue to finish.
-- `keepalive.py` touches the hub heartbeat so `notebook_code.idle_guard` doesn't release the VM while
+- `queue_support.py` touches the hub heartbeat while the queue runs so `notebook_code.idle_guard` doesn't release the VM while
   weights stage or download between hubs. Keep a notebook cell running too.
 
 ## Samples

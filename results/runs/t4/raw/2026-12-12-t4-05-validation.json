@@ -1,0 +1,36 @@
+{
+  "model": "t4-validation",
+  "engine": "transformers",
+  "context": 16384,
+  "quant": "FP16",
+  "storage": "local",
+  "gpu": "Tesla T4",
+  "before": {
+    "ram_free_mib": 11788,
+    "disk_free_gb": 246.77,
+    "gpu_free_mib": 14913,
+    "gpu_util_pct": 0
+  },
+  "start": "cold",
+  "prefill_tps": null,
+  "ttft_s": 40.2412,
+  "decode_tps": 23.28,
+  "prompt_tokens": 37,
+  "output_tokens": 112,
+  "cached_tokens": null,
+  "loaded": {
+    "ram_free_mib": 10046,
+    "disk_free_gb": 246.72,
+    "gpu_free_mib": 8612,
+    "gpu_util_pct": 0
+  },
+  "dsh_read_followup_s": 9.181,
+  "cancelled": true,
+  "after": {
+    "ram_free_mib": 11832,
+    "disk_free_gb": 246.72,
+    "gpu_free_mib": 14913,
+    "gpu_util_pct": 0
+  },
+  "cleanup": "GPU released"
+}

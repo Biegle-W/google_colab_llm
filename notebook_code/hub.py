@@ -54,6 +54,7 @@ class Hub:
         self._launch, self._serving, self._gpu_used = launch, serving, gpu_used
         self.sleep, self.now, self.ready_timeout, self.log = sleep, now, ready_timeout, lambda msg: log(clean(msg))
         self.cond = threading.Condition()
+        self.starting = None
         self.engine = None        # running backends.Engine
         self.active = None        # model id that is ready to serve
         self.target = None        # model id the loader should load next
@@ -64,8 +65,8 @@ class Hub:
         self.errors = {}          # model id -> (message, code, time)
         self.stopping = False
         self.worker = threading.Thread(target=self._loader_loop, name="hub-loader", daemon=True)
-        # Tell the idle guard (idle_guard.py) the runtime is in use while requests, loads or downloads run.
-        threading.Thread(target=self._activity_loop, name="hub-activity", daemon=True).start()
+        self.prefetching = set()
+        self.closed = threading.Event()
         self.admission = reliability.Admission()
         self.failures = {}
         self.blocked = {}
@@ -77,6 +78,7 @@ class Hub:
         self.cancelled = 0
         self.cancel_load = False
         self.worker.start()
+        threading.Thread(target=self._activity_loop, name="hub-activity", daemon=True).start()
         if monitor:
             threading.Thread(target=self._monitor, name="hub-monitor", daemon=True).start()
 
@@ -92,7 +94,7 @@ class Hub:
                 self.observe(reliability.sample(self.store))
             except Exception as exc:
                 self.log(f"[hub] monitor failed ({type(exc).__name__})")
-            time.sleep(3)
+            self.closed.wait(3)
 
     def observe(self, resources):
         with self.cond:
@@ -162,15 +164,16 @@ class Hub:
 
     # ---- request side ----------------------------------------------------------------------
     def _busy(self):
-        downloading = any(p.get("phase") not in ("ready", "reading from Drive", "on Drive")
-                          for p in self.store.progress.values())
-        return bool(self.inflight or self.loading or self.target or downloading)
+        # Progress labels persist after a transfer finishes or fails.
+        with self.cond:
+            return bool(self.inflight or self.loading or self.target or self.prefetching
+                        or getattr(self.store, "copying", False))
 
     def _activity_loop(self, every=20):
         while not self.stopping:
             if self._busy():
                 idle_guard.touch_activity()
-            time.sleep(every)
+            self.closed.wait(every)
 
     def acquire(self, model_id, progress=lambda: None, timeout=NONSTREAM_WAIT, owner=None):
         """Reserve the engine for one request, loading the model if needed. Returns the engine's port."""
@@ -260,6 +263,15 @@ class Hub:
         if self.cancel_load:
             raise HubError(499, "Client disconnected.", "client_disconnected")
 
+    def _start_engine(self, entry, path, ctx):
+        # Serialize the handoff with shutdown so a child in its own process group
+        # cannot outlive a stopped hub while still waiting for readiness.
+        with self.cond:
+            self._check_load(entry["id"])
+            self.starting = self._launch(entry, path, ctx, self.bins, self.log_dir)
+            self.cond.notify_all()
+            return self.starting
+
     def _load(self, model_id):
         entry = self.entries[model_id]
         if entry.get("pipeline") in ("unsupported_use_comfy_or_sglang", "unsupported"):
@@ -288,7 +300,7 @@ class Hub:
         # 3. Start the new engine and wait until it answers.
         self._set_phase("starting the engine")
         self._check_load(model_id)
-        engine = self._launch(entry, path, ctx, self.bins, self.log_dir)
+        engine = self._start_engine(entry, path, ctx)
         try:
             # Strata's launcher asks to be run again when its post-load check fails; do that once.
             retries = 1 if engine.detaching else 0
@@ -305,10 +317,13 @@ class Hub:
                     if retries > 0:
                         retries -= 1
                         self.log(f"[hub] {entry['backend']} did not start {model_id} ({reason[:200]}); starting it again")
+                        with self.cond:
+                            self._check_load(model_id)
+                            self.starting = None
                         engine.stop()
                         self._wait_gpu_free()
                         self._check_load(model_id)
-                        engine = self._launch(entry, path, ctx, self.bins, self.log_dir)
+                        engine = self._start_engine(entry, path, ctx)
                         deadline = self.now() + timeout
                         continue
                     raise HubError(503, f"{entry['backend']} could not start {model_id}: {reason}",
@@ -321,9 +336,13 @@ class Hub:
             with self.cond:
                 self._check_load(model_id)
                 self.instance = self.next_instance or uuid.uuid4().hex
+                self.starting = None
                 self.engine, self.active = engine, model_id
         except Exception:
-            engine.stop()
+            with self.cond:
+                if self.starting is engine:
+                    self.starting = None
+                    engine.stop()
             raise
         self.log(f"[hub] {model_id} is ready (context {ctx})")
         if entry.get("backend") == "maya":
@@ -355,31 +374,49 @@ class Hub:
         if model_id not in self.entries:
             raise HubError(404, "Unknown model, or it does not fit this GPU.", "model_not_found")
         entry = self.entries[model_id]
-        protect = [self.entries[self.active]] if self.active in self.entries else []
-
         def run():
             try:
                 self.store.prefetch(entry, protect=protect)
             except Exception as e:
                 self.log(f"[hub] prefetch of {model_id} failed: {e}")
-        threading.Thread(target=run, name=f"prefetch-{model_id}", daemon=True).start()
+            finally:
+                with self.cond:
+                    self.prefetching.discard(model_id)
+                    self.cond.notify_all()
+
+        with self.cond:
+            if self.stopping:
+                raise HubError(503, "The hub is shutting down.", "hub_stopping")
+            if model_id in self.prefetching or model_id in (self.target, self.loading):
+                return
+            protect = [self.entries[self.active]] if self.active in self.entries else []
+            self.prefetching.add(model_id)
+            try:
+                threading.Thread(target=run, name=f"prefetch-{model_id}", daemon=True).start()
+            except RuntimeError:
+                self.prefetching.discard(model_id)
+                raise HubError(503, "Unable to start prefetch.", "backend_busy") from None
 
     def unload(self, expected=None):
         with self.cond:
             if expected is not None and (not self.active or expected != self.instance):
                 raise HubError(409, "Engine changed.", "instance_changed")
-            if self.inflight or self.loading or self.target or self.admission.status()["queued"]:
+            if self.inflight or self.loading or self.target or any(self.admission.status().values()):
                 raise HubError(409, "A request is still being answered.", "backend_busy")
-            old, self.engine, self.active = self.engine, None, None
-        if old is not None:
-            old.stop()
+            # Finish stopping the owned process before the next load can claim its port.
+            if self.engine is not None:
+                self.engine.stop()
+            self.engine = self.active = self.instance = None
 
     def shutdown(self):
         with self.cond:
             self.stopping = True
+            self.closed.set()
             self.cond.notify_all()
-        if self.engine is not None:
-            self.engine.stop()
+            owned = self.starting or self.engine
+            self.starting = self.engine = self.active = None
+        if owned is not None:
+            owned.stop()
 
 
 def make_handler(hub, token):

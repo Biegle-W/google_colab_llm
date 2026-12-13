@@ -3,7 +3,7 @@ import time
 import unittest
 
 from notebook_code import hub as hubmod
-from .helpers import KEY, HubCase, entry
+from .helpers import HubCase, entry
 
 
 class AuthAndModels(HubCase):
@@ -59,7 +59,6 @@ class Loading(HubCase):
             t = threading.Thread(target=slow_stream)
             t.start()
             time.sleep(0.5)                     # a's stream is mid-flight
-            started = time.time()
             status, data, _ = self.chat("b")    # must wait for the stream to finish, not cut it off
             t.join()
             self.assertEqual(status, 200)

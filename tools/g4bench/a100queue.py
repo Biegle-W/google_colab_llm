@@ -2,12 +2,25 @@
 # Measures the notebook's model, then switches the hub to each queued engine + model. Engines install in a
 # background thread while earlier models run; the next model downloads while the current one is measured.
 # Models that share a weights_dir are measured back to back off one download (the user's shared-weights rule).
-import os, sys, json, time, glob, shutil, subprocess, requests, concurrent.futures as cf
-sys.path.insert(0, os.path.dirname(os.path.abspath(__file__))); import keepalive, saver  # noqa: E402,F401  keeps idle_guard from releasing the VM
+import os, sys, time, glob, shutil, subprocess, requests, concurrent.futures as cf
+sys.path.insert(0, "/content/g4bench")
+import saver
 from notebook_code import install, catalog
 from notebook_code.store import ModelStore
+from bench import _bench
+from queue_support import active_queue, discard_weights, stop_hub
+
+# Capture notebook settings before switching engines.
+from types import SimpleNamespace
+_settings = """
+AUTH BASALT_ROOT BUILDS COMFYUI_ROOT DRIVE_DIR ENGINE G HUB_DIR HUB_LOG
+HYPERQWEN_ROOT LLAMA_BIN MAYA_ROOT MODEL NINFER_BIN PORT SPARSA_ROOT STRATA_BIN
+STRATA_NVFP4_ROOT TENSORFOLD_BIN WS hub_proc
+""".split()
+nb = SimpleNamespace(**{key: globals()[key] for key in _settings})
+hub_proc, HUB_LOG = nb.hub_proc, nb.HUB_LOG
 P = {"http": None, "https": None}
-exec(open('/content/g4bench/bench.py').read().split("BENCH = _bench")[0])   # defines _bench only
+
 
 RT = os.environ.get("BENCH_RT", "a100")   # "g4": start from the G4 flux-schnell notebook instead
 OUT = f"/content/{RT}_results.jsonl"
@@ -37,9 +50,9 @@ _SKIP = set(filter(None, os.environ.get("BENCH_SKIP", "").split(",")))   # e.g. 
 if _SKIP:
     QUEUE = [(e, m, k, False) for e, m, k, _f in QUEUE if m not in _SKIP]   # the hub is (re)started by switch()
 ALL = catalog.load(); BY = catalog.by_id(ALL)
-PATHS = dict(llama=LLAMA_BIN, strata=STRATA_BIN, maya=MAYA_ROOT, tensorfold=TENSORFOLD_BIN, comfyui=COMFYUI_ROOT,
-             sparsa=SPARSA_ROOT, hyperqwen=HYPERQWEN_ROOT, ninfer=NINFER_BIN, basalt=BASALT_ROOT,
-             strata_nvfp4=STRATA_NVFP4_ROOT)
+PATHS = dict(llama=nb.LLAMA_BIN, strata=nb.STRATA_BIN, maya=nb.MAYA_ROOT, tensorfold=nb.TENSORFOLD_BIN, comfyui=nb.COMFYUI_ROOT,
+             sparsa=nb.SPARSA_ROOT, hyperqwen=nb.HYPERQWEN_ROOT, ninfer=nb.NINFER_BIN, basalt=nb.BASALT_ROOT,
+             strata_nvfp4=nb.STRATA_NVFP4_ROOT)
 
 FATAL = ("exiting due to model loading error", "401 Unauthorized", "GatedRepoError", "403 Forbidden", "failed to load model", "CUDA error", "out of memory",
          "Segmentation fault", "core dumped", "illegal memory access")
@@ -63,13 +76,13 @@ def _wd(m):
 
 def _install(engine):
     t0 = time.time()
-    if engine == "diffusers": r = install.ensure_diffusers(BUILDS); r = "diffusers"
+    if engine == "diffusers": r = install.ensure_diffusers(nb.BUILDS); r = "diffusers"
     elif engine == "comfyui":
         pins = [BY[m].get("comfyui_pin") for e, m, k, f in QUEUE if e == "comfyui"]
-        r = install.ensure_comfyui(BUILDS, pin=max((p for p in pins if p), key=install.version_key, default=None))
-    elif engine == "maya": r = install.ensure_maya(BUILDS, arch=G["arch"])
-    elif engine == "strata": r = install.ensure_strata(BUILDS)
-    elif engine == "llama": r = install.ensure_llama(BUILDS, G["arch"])
+        r = install.ensure_comfyui(nb.BUILDS, pin=max((p for p in pins if p), key=install.version_key, default=None))
+    elif engine == "maya": r = install.ensure_maya(nb.BUILDS, arch=nb.G["arch"])
+    elif engine == "strata": r = install.ensure_strata(nb.BUILDS)
+    elif engine == "llama": r = install.ensure_llama(nb.BUILDS, nb.G["arch"])
     else: raise ValueError(engine)
     print(f"[bg] installed {engine} in {time.time() - t0:.0f} s -> {r}", flush=True); return r
 
@@ -78,7 +91,7 @@ def _free_gb():
 
 def _download(model):
     e = BY[model]; t0 = time.time()
-    store = ModelStore(DRIVE_DIR, str(WS.local_models))
+    store = ModelStore(nb.DRIVE_DIR, str(nb.WS.local_models))
     if not store.state(e)["on_drive"]:
         if e["size_gb"] > _free_gb() - 5:
             raise RuntimeError(f"{model} needs {e['size_gb']} GB; only {_free_gb():.0f} GB free on this disk")
@@ -87,46 +100,44 @@ def _download(model):
 
 def _health(t=5):
     try:
-        return requests.get(f"http://127.0.0.1:{PORT}/health", headers=AUTH, timeout=t, proxies=P).status_code == 200
+        return requests.get(f"http://127.0.0.1:{nb.PORT}/health", headers=nb.AUTH, timeout=t, proxies=P).status_code == 200
     except requests.RequestException:
         return False
 
 def switch(engine, model):
     global hub_proc, HUB_LOG
-    try:
-        hub_proc.terminate(); hub_proc.wait(90)
-    except Exception as ex:
-        print("previous hub:", ex)
-    subprocess.run("pkill -TERM -f '[n]otebook_code serve'", shell=True); time.sleep(8)
+    stop_hub(hub_proc)
     t0 = time.time(); PATHS[engine] = INSTALLS[engine].result(); inst = round(time.time() - t0)
     t1 = time.time(); fut = DOWNLOADS.get(model) or DL.submit(_download, model); fut.result()
     dl = round(time.time() - t1)
-    HUB_LOG = str(WS.logs / f"hub_{engine}.log")
-    for _f in glob.glob(str(WS.engine_logs) + "/*.log"):
+    HUB_LOG = str(nb.WS.logs / f"hub_{engine}.log")
+    for _f in glob.glob(str(nb.WS.engine_logs) + "/*.log"):
         os.rename(_f, _f + ".old")
-    args = [sys.executable, "-m", "notebook_code", "serve", "--drive-dir", DRIVE_DIR,
-            "--local-dir", str(WS.local_models), "--log-dir", str(WS.engine_logs), "--port", str(PORT),
+    args = [sys.executable, "-m", "notebook_code", "serve", "--drive-dir", nb.DRIVE_DIR,
+            "--local-dir", str(nb.WS.local_models), "--log-dir", str(nb.WS.engine_logs), "--port", str(nb.PORT),
             "--llama-bin", PATHS["llama"], "--strata-bin", PATHS["strata"], "--maya-root", PATHS["maya"],
             "--tensorfold-bin", PATHS["tensorfold"], "--comfyui-root", PATHS["comfyui"],
             "--sparsa-root", PATHS["sparsa"], "--hyperqwen-root", PATHS["hyperqwen"], "--ninfer-bin", PATHS["ninfer"],
             "--basalt-root", PATHS["basalt"], "--strata-nvfp4-root", PATHS["strata_nvfp4"],
             "--engines", engine, "--models", model]
-    hub_proc = subprocess.Popen(args, cwd=HUB_DIR, env=dict(os.environ, PYTHONPATH=HUB_DIR, COLAB_LLM_DRIVE=DRIVE_DIR),
+    hub_proc = subprocess.Popen(args, cwd=nb.HUB_DIR, env=dict(os.environ, PYTHONPATH=nb.HUB_DIR, COLAB_LLM_DRIVE=nb.DRIVE_DIR),
                                 stdout=open(HUB_LOG, "w"), stderr=subprocess.STDOUT)
-    for i in range(180):
+    for _ in range(180):
         if _health(): break
         if hub_proc.poll() is not None: raise RuntimeError("hub exited:\n" + open(HUB_LOG).read()[-2000:])
         time.sleep(1)
+    else:
+        raise TimeoutError("Hub never became healthy")
     return inst, dl
 
 def _post(path, body, cap_s, timeout=7200):
     t0 = time.time()
     while True:
-        r = requests.post(f"http://127.0.0.1:{PORT}{path}", headers=AUTH, timeout=timeout, proxies=P, json=body)
-        if r.status_code != 503: break
+        r = requests.post(f"http://127.0.0.1:{nb.PORT}{path}", headers=nb.AUTH, timeout=timeout, proxies=P, json=body)
+        if r.status_code != 503 or r.json().get("error", {}).get("code") != "model_loading": break
         if time.time() - t0 > cap_s: raise RuntimeError(f"still loading after {cap_s} s: {r.text[:300]}")
         if hub_proc.poll() is not None: raise RuntimeError("hub exited")
-        bad = fatal_in_logs(HUB_LOG, str(WS.engine_logs))
+        bad = fatal_in_logs(HUB_LOG, str(nb.WS.engine_logs))
         if bad: raise RuntimeError("engine failed to load: " + bad)
         time.sleep(10)
     if not r.ok: raise RuntimeError(f"HTTP {r.status_code}: {r.text[:400]}")
@@ -141,13 +152,12 @@ def measure(engine, model, kind, first):
     cap = 5400 if kind == "chat" else 2400
     try:
         if not first: rec["install_s"], rec["download_s"] = switch(engine, model)
-        t0 = time.time()
         if kind == "chat":
             rec["cold_first_request_s"], j = _post("/v1/chat/completions", {
                 "model": model, "max_tokens": 200, "stream": False,
                 "messages": [{"role": "user", "content": "In two sentences, what is a model hub?"}]}, cap)
             rec["cold_answer"] = j["choices"][0]["message"]["content"][:300]
-            runs = [_bench(model, PORT, AUTH, seed=s) for s in (1, 2)]
+            runs = [_bench(model, nb.PORT, nb.AUTH, seed=s) for s in (1, 2)]
             rec["bench"] = [{k: v for k, v in b.items() if k != "sample"} for b in runs]
             rec["sample"] = runs[0]["sample"]
         elif kind == "image":
@@ -166,28 +176,27 @@ def measure(engine, model, kind, first):
         rec["error"] = repr(ex)[:600]
         try: rec["hub_log_tail"] = open(HUB_LOG, errors="ignore").read()[-1500:]
         except Exception: pass
-    print(json.dumps(rec, indent=1), flush=True); saver.save(rec, OUT)
+    saver.save(rec, OUT)
     later = [m for _e, m, _k, _f in QUEUE[[q[1] for q in QUEUE].index(model) + 1:]]
     if not any(_wd(m) == _wd(model) for m in later):
-        for d in (f"{DRIVE_DIR}/models/{_wd(model)}", f"{WS.local_models}/{_wd(model)}"):
-            if os.path.realpath(d).startswith("/content/drive"):
-                continue   # never delete the user's saved weights on Drive
-            shutil.rmtree(d, ignore_errors=True)
+        discard_weights(os.path.join(nb.DRIVE_DIR, "models"), _wd(model))
+        discard_weights(nb.WS.local_models, _wd(model))
     subprocess.run("df -h /content | tail -1", shell=True)
     return rec
 
-IN = cf.ThreadPoolExecutor(1); DL = cf.ThreadPoolExecutor(1)
-INSTALLS = {"diffusers": IN.submit(lambda: "diffusers")}
-for eng, _m, _k, _f in QUEUE:
-    if eng not in INSTALLS: INSTALLS[eng] = IN.submit(_install, eng)
-DOWNLOADS = {}
-for i, (eng, mid, kind, first) in enumerate(QUEUE):
-    nxt = QUEUE[i + 1][1] if i + 1 < len(QUEUE) else None
-    if nxt and nxt not in DOWNLOADS and _wd(nxt) != _wd(mid) and BY[mid]["size_gb"] + BY[nxt]["size_gb"] < 200:
-        DOWNLOADS[nxt] = DL.submit(_download, nxt)     # next model downloads while this one is measured
-    measure(eng, mid, kind, first)
-try:
-    hub_proc.terminate()
-except Exception:
-    pass
-print("A100 QUEUE DONE", flush=True)
+if QUEUE and QUEUE[0][-1] and (nb.ENGINE, nb.MODEL) != QUEUE[0][:2]:
+    raise RuntimeError("Start the queue from its first model notebook")
+with active_queue(), cf.ThreadPoolExecutor(1) as IN, cf.ThreadPoolExecutor(1) as DL:
+    try:
+        INSTALLS = {"diffusers": IN.submit(lambda: "diffusers")}
+        for eng, _m, _k, _f in QUEUE:
+            if eng not in INSTALLS: INSTALLS[eng] = IN.submit(_install, eng)
+        DOWNLOADS = {}
+        for i, (eng, mid, kind, first) in enumerate(QUEUE):
+            nxt = QUEUE[i + 1][1] if i + 1 < len(QUEUE) else None
+            if nxt and nxt not in DOWNLOADS and _wd(nxt) != _wd(mid) and BY[mid]["size_gb"] + BY[nxt]["size_gb"] < 200:
+                DOWNLOADS[nxt] = DL.submit(_download, nxt)     # next model downloads while this one is measured
+            measure(eng, mid, kind, first)
+    finally:
+        stop_hub(hub_proc)
+print(RT.upper(), "QUEUE DONE", flush=True)

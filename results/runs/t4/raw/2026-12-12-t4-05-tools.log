@@ -1,0 +1,76 @@
+3.6 ASSIGNED {'accelerator': 'T4', 'shape': 'SHAPE_STANDARD', 'variant': 'VARIANT_GPU'}
+11.6 Tesla T4, 15360 MiB
+35.3 download model-00001-of-00002.safetensors 1024 MiB
+40.6 download model-00002-of-00002.safetensors 1024 MiB
+45.7 download model-00001-of-00002.safetensors 2048 MiB
+51.1 download model-00002-of-00002.safetensors 2048 MiB
+56.4 weights model-00002-of-00002.safetensors 2203268048
+67.1 download model-00001-of-00002.safetensors 3072 MiB
+77.7 weights model-00001-of-00002.safetensors 3968658944
+READY
+77.7 Starting installed dsh validation
+81.0 GET 200
+GET 200
+GET 200
+GET 200
+84.3 GET 200
+GET 200
+GET 200
+GET 200
+POST 200
+123.4 loaded Tesla T4 cuda:0 5994
+[hub] t4-validation is ready (context 16384)
+inference 37 tools 0 tool results 0
+130.0 output 112 CUDA peak MiB 6010
+GET 200
+GET 200
+GET 200
+GET 200
+133.1 GET 200
+GET 200
+GET 200
+inference 37 tools 0 tool results 0
+136.5 output 112 CUDA peak MiB 6010
+POST 200
+inference 194 tools 1 tool results 0
+139.6 tag True json start False tag start True
+model called read False
+output 23 CUDA peak MiB 6024
+POST 200
+inference 245 tools 1 tool results 1
+tag False json start False tag start False
+output 11 CUDA peak MiB 6030
+POST 200
+POST 200
+inference 6011 tools 23 tool results 0
+142.9 tag True json start False tag start True
+model called read True
+output 21 CUDA peak MiB 6690
+POST 200
+inference 171 tools 0 tool results 0
+output 5 CUDA peak MiB 6690
+POST 200
+inference 6148 tools 23 tool results 1
+146.0 tag False json start False tag start False
+output 23 CUDA peak MiB 6742
+GET 200
+POST 200
+inference 43 tools 0 tool results 0
+GET 200
+worker saw disconnect True
+output 12 CUDA peak MiB 6742
+peer closed
+149.3 GET 200
+GET 200
+POST 200
+GET 200
+GET 200
+GET 200
+GET 200
+GET 200
+152.6 GET 200
+GET 200
+152.9 exit 0
+152.9 {'model': 't4-validation', 'engine': 'transformers', 'context': 16384, 'quant': 'FP16', 'storage': 'local', 'gpu': 'Tesla T4', 'before': {'ram_free_mib': 11788, 'disk_free_gb': 246.77, 'gpu_free_mib': 14913, 'gpu_util_pct': 0}, 'start': 'cold', 'prefill_tps': None, 'ttft_s': 40.2412, 'decode_tps': 23.28, 'prompt_tokens': 37, 'output_tokens': 112, 'cached_tokens': None, 'loaded': {'ram_free_mib': 10046, 'disk_free_gb': 246.72, 'gpu_free_mib': 8612, 'gpu_util_pct': 0}, 'dsh_read_followup_s': 9.181, 'cancelled': True, 'after': {'ram_free_mib': 11832, 'disk_free_gb': 246.72, 'gpu_free_mib': 14913, 'gpu_util_pct': 0}, 'cleanup': 'GPU released'}
+153.1 sessions after exit 0
+153.7 remaining assignments 0

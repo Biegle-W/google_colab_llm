@@ -210,7 +210,7 @@ def queue_prompt(comfy_port, graph, client_id):
         with opener.open(req, timeout=60) as r:
             return json.load(r)["prompt_id"]
     except urllib.error.HTTPError as e:              # ComfyUI explains a rejected graph in the body (node_errors)
-        raise RuntimeError(f"ComfyUI rejected the workflow ({e.code}): {e.read()[:2000].decode(errors='replace')}")
+        raise RuntimeError(f"ComfyUI rejected the workflow ({e.code}): {e.read()[:2000].decode(errors='replace')}") from e
 
 
 def wait_history(comfy_port, prompt_id, timeout=900):

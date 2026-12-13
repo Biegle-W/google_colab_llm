@@ -545,7 +545,7 @@ def start_tailscale(port, authkey, hostname=None, drive_dir=None, funnel=False,
 
     with open(log_path, "ab") as log:
         proc = popen(
-            [tsd, f"--tun=userspace-networking", f"--state={state_dir}",
+            [tsd, "--tun=userspace-networking", f"--state={state_dir}",
              f"--socket={socket_path}", "--statedir", runtime],
             stdout=log, stderr=subprocess.STDOUT, start_new_session=True,
         )

@@ -1,6 +1,11 @@
 __pycache__/
 *.pyc
 .DS_Store
+.venv/
+.ipynb_checkpoints/
+.ruff_cache/
+.pytest_cache/
+.coverage
 
 # Never commit private Colab Drive secrets if someone syncs/copies them into the repo
 hub/api_key

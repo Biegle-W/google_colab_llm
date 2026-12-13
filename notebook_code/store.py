@@ -108,7 +108,7 @@ def hf_fetch_file(repo, path, dest, token=None, waits=RATE_LIMIT_WAITS, sleep=ti
 def fetch_checked(fetch, repo, path, dest, size, token=None, log=print):
     """fetch() one file and check it has the size the repo lists; a short file (a download cut off by a killed
     runtime, which hf_hub_download can later return as finished) is deleted with its metadata and fetched again."""
-    for attempt in (1, 2):
+    for _ in range(2):
         got = Path(fetch(repo, path, dest, token))
         have = got.stat().st_size if got.is_file() else 0
         if size is None or have == size:
@@ -396,6 +396,10 @@ class ModelStore:
         t = threading.Thread(target=run, name=f"drive-copy-{entry['id']}", daemon=True)
         t.start()
         self._threads.append(t)
+
+    @property
+    def copying(self):
+        return bool(self._copying)
 
     def wait_for_drive_copies(self):
         for t in self._threads:

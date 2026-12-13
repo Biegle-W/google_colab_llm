@@ -434,7 +434,6 @@ class Store(unittest.TestCase):
             self.store.ensure_local(e)
             time.sleep(0.05)
         self.store.wait_for_drive_copies()
-        free = self.store.free_gb()
         # Pretend the disk only has room for one more model beyond what is there.
         self.store.free_gb = lambda: 0.5 if len(self.store.local_models()) > 1 else 100
         d = small("d")
@@ -687,11 +686,13 @@ class ComfyPaths(unittest.TestCase):
 class SelfContainedNotebooks(unittest.TestCase):
     def test_notebooks_carry_the_current_hub_code_and_download_none(self):
         """Every notebook is self-contained: its packed hub code matches this package, and no cell clones it."""
-        import base64, glob as _glob, io, re, zipfile
+        import base64, io, re, zipfile
         from notebook_code import make_engine_notebooks as m
         root = os.path.join(os.path.dirname(__file__), "..", "..")
         want = m.package_files()
         paths = [os.path.join(root, m.model_notebook(rt, e, mid)) for rt, e, mid in m.notebook_plan()]
+        from notebook_code import h3_bench
+        paths += [os.path.join(root, m.bench_notebook(rt)) for rt in h3_bench.PLANS]
         paths += [os.path.join(root, m.PREPARE_NOTEBOOK)]
         for path in paths:
             nb = json.load(open(path))
@@ -824,7 +825,7 @@ class DeepSeekOnA100(unittest.TestCase):
             def run(cmd):
                 cmds.append(cmd)
                 return ""
-            with mock.patch.object(install, "local_tree", side_effect=lambda name, *a, **k: (name, k.get("cache"))) as lt:
+            with mock.patch.object(install, "local_tree", side_effect=lambda name, *a, **k: (name, k.get("cache"))):
                 got = install.ensure_strata(d, run=run, version="v0.2.13")
                 self.assertEqual(got, ("strata_terminal-v0.2.13", "strata_terminal-v0.2.13"))
                 got = install.ensure_strata(d, run=run)
@@ -931,7 +932,7 @@ class SharedWeights(unittest.TestCase):
         self.assertEqual(sorted(groups), ["comfy-minimax-h3", "comfy-qwen-image-2.1", "deepseek-strata-ist-2.00",
                                           "qwen-image-2.1-nf4", "qwen3.8-27b-w4a16", "tela-minimax-h3-int4"])
         self.assertIn("hyperqwen-qwen3.8-27b-dflash2", {e["id"] for e in groups["qwen3.8-27b-w4a16"]})
-        for folder, es in groups.items():
+        for es in groups.values():
             for e in es:
                 for x in e.get("extra_downloads") or []:
                     if x.get("subdir"):
@@ -1197,11 +1198,12 @@ class StrataStartChecks(unittest.TestCase):
             h = hubmod.Hub([e], 24, self.Store(), {}, "/tmp", launch=launch, serving=lambda *a, **k: True,
                            gpu_used=lambda: None, sleep=lambda s: None, log=logs.append, ready_timeout=600)
             h._load("s")
+            self.assertEqual(len(launched), 2)
+            self.assertIs(h.engine, launched[1])
         finally:
             backends.subprocess.run = orig
             h.shutdown()
-        self.assertEqual(len(launched), 2)
-        self.assertIs(h.engine, launched[1])
+        self.assertIsNone(h.engine)
         self.assertTrue(any("starting it again" in m for m in logs))
 
     def test_flash_next_strata_builds_copy_to_local_disk(self):
@@ -3406,7 +3408,7 @@ class H3Bench(unittest.TestCase):
 
     def test_every_planned_model_exists_and_each_tela_run_has_a_comfyui_baseline(self):
         by = catalog.by_id(catalog.load())
-        for rt, rows in self.b.PLANS.items():
+        for rows in self.b.PLANS.values():
             for eng, mid in rows:
                 self.assertIn(mid, by, mid)
                 self.assertEqual(by[mid]["backend"], eng, mid)
@@ -3478,7 +3480,6 @@ class H3Bench(unittest.TestCase):
         self.assertIn("failed", text)
 
     def test_weights_come_from_hugging_face_with_drive_as_the_fallback(self):
-        from notebook_code.store import ModelStore
         e = {"id": "m", "repo": "o/r", "files": ["a.bin"], "size_gb": 0.001, "contexts": [[1, 1]]}
 
         class FakeStore:

@@ -8,3 +8,6 @@ after review.
 `2026-12-05-g4.csv` was rebuilt from the numbers posted in the project thread: the raw per-request
 log was on the runtime's disk when Colab released the G4. Ranges are in `notes`; the main columns
 hold the middle of the range.
+
+[Tesla T4 smoke tests](t4/README.md) have their own folder. Numbered filenames distinguish multiple
+sessions on the same date. The folder includes the available controller logs and tool validation metrics.

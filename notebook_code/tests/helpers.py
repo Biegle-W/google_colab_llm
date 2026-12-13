@@ -49,7 +49,9 @@ class HubCase(unittest.TestCase):
     failing_ids = set()          # model ids whose engine exits at once (not `fail`: that shadows TestCase.fail)
 
     def setUp(self):
-        self.tmp = tempfile.mkdtemp(prefix="hubtest-")
+        tmp = tempfile.TemporaryDirectory(prefix="hubtest-")
+        self.addCleanup(tmp.cleanup)
+        self.tmp = tmp.name
         self.downloads = []
         self.launches = []
         self.store = ModelStore(os.path.join(self.tmp, "drive"), os.path.join(self.tmp, "local"),
@@ -65,6 +67,7 @@ class HubCase(unittest.TestCase):
         self.server.shutdown()
         self.hub.shutdown()
         self.server.server_close()
+        self.store.wait_for_drive_copies()
         for e in self.launches:
             e.stop(grace=2)
 

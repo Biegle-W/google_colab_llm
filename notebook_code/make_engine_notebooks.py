@@ -26,18 +26,42 @@ def _src(lines):
 
 PAYLOAD_TAG = "notebook-code"
 PACKAGE_DIR = Path(__file__).resolve().parent
-_SKIP_DIRS = {"tests", "__pycache__"}
-_SKIP_FILES = {"make_engine_notebooks.py"}
+# Never sweep untracked scripts, local secrets or editor files into the public notebooks.
+_RUNTIME_MODULES = """
+__init__ __main__ backends catalog comfyui_server diffusers_server drive_upload dsh_web gpu h3_bench
+hub hyperqwen_launch idle_guard install keyfile outputs prepare privacy provider recommend reliability
+runtimes store strata_nvfp4_launch tela_server transformers_server tunnel validation workspace
+""".split()
+_RUNTIME_DATA = {"catalog.json", "engine_versions.json"}
+
+
+_RUNTIME_WORKFLOWS = """
+flux3-klein.api.json
+flux3-klein.ui.json
+ltx23-mesh.ui.json
+minimax-h3-image.api.json
+minimax-h3-t2v.api.json
+qwen-image-2.1-turbo.api.json
+qwen-image-2.1-turbo.ui.json
+qwen-image-2.1.api.json
+wan22-5b.api.json
+wan22-5b.ui.json
+""".split()
 
 
 def package_files(pkg=PACKAGE_DIR):
     """{relative path: bytes} of the hub package as it runs on Colab (no tests, docs or generator)."""
     out = {}
-    for path in sorted(Path(pkg).rglob("*")):
-        rel = path.relative_to(pkg)
-        if path.is_dir() or _SKIP_DIRS & set(rel.parts) or rel.name in _SKIP_FILES or path.suffix in (".pyc", ".md"):
+    pkg = Path(pkg)
+    paths = [pkg / name for name in _RUNTIME_DATA]
+    paths.extend(pkg / (name + ".py") for name in _RUNTIME_MODULES)
+    paths.extend(pkg / "workflows" / name for name in _RUNTIME_WORKFLOWS)
+    for path in sorted(paths):
+        if path.name.startswith("."):
             continue
-        out[str(Path("notebook_code") / rel)] = path.read_bytes()
+        if path.is_symlink() or path.parent.is_symlink():
+            raise ValueError(f"Refusing to embed linked file: {path.name}")
+        out[str(Path("notebook_code") / path.relative_to(pkg))] = path.read_bytes()
     return out
 
 
@@ -473,48 +497,48 @@ def build_notebook(engine: str, runtime: str | None = None, model: str | None = 
             "BASALT_ROOT = install.BASALT_ROOT",
             "STRATA_NVFP4_ROOT = install.STRATA_NVFP4_ROOT",
             "install.ensure_hub_deps(BUILDS, refresh=REFRESH_WHEELS)",
-            f'if ENGINE == "llama":',
+            'if ENGINE == "llama":',
             "    LLAMA_BIN = install.ensure_llama(BUILDS, G[\"arch\"], ref=LLAMA_CPP_REF, rebuild=REBUILD_LLAMA)",
             "    print(\"llama-server:\", LLAMA_BIN)",
-            f'elif ENGINE == "vllm":',
+            'elif ENGINE == "vllm":',
             "    print(\"vLLM\", install.ensure_vllm(BUILDS, refresh=REFRESH_WHEELS))",
-            f'elif ENGINE == "sglang":',
+            'elif ENGINE == "sglang":',
             "    print(\"SGLang venv python:\", install.ensure_sglang(BUILDS, refresh=REFRESH_WHEELS))",
-            f'elif ENGINE == "diffusers":',
+            'elif ENGINE == "diffusers":',
             "    print(\"diffusers\", install.ensure_diffusers(BUILDS, refresh=REFRESH_WHEELS))",
-            f'elif ENGINE == "strata":',
+            'elif ENGINE == "strata":',
             "    STRATA_BIN = install.ensure_strata(BUILDS, refresh=REFRESH_WHEELS,  # DeepSeek: its own older release",
             "                                       version=catalog.by_id(ENTRIES)[MODEL].get(\"strata_version\"))",
             "    print(\"strata:\", STRATA_BIN)",
-            f'elif ENGINE == "maya":',
+            'elif ENGINE == "maya":',
             "    MAYA_ROOT = install.ensure_maya(BUILDS, refresh=REFRESH_WHEELS, arch=G[\"arch\"])  # + this GPU's saved engine build",
             "    print(\"maya:\", MAYA_ROOT)",
-            f'elif ENGINE == "tensorfold":',
+            'elif ENGINE == "tensorfold":',
             "    TENSORFOLD_BIN = install.ensure_tensorfold(BUILDS, refresh=REFRESH_WHEELS)",
             "    print(\"tensorfold:\", TENSORFOLD_BIN)",
-            f'elif ENGINE == "comfyui":',
+            'elif ENGINE == "comfyui":',
             "    _pins = [catalog.by_id(ENTRIES)[m].get(\"comfyui_pin\") for m in PREFETCH]",
             "    COMFYUI_ROOT = install.ensure_comfyui(BUILDS, refresh=REFRESH_WHEELS,  # a model's own release if it needs one",
             "                                          pin=max((p for p in _pins if p), key=install.version_key, default=None))",
             "    print(\"comfyui:\", COMFYUI_ROOT)",
-            f'elif ENGINE == "tela":',
+            'elif ENGINE == "tela":',
             "    TELA_BIN = install.ensure_tela(BUILDS, refresh=REFRESH_WHEELS)",
             "    print(\"tela:\", TELA_BIN)",
-            f'elif ENGINE == "sparsa":',
+            'elif ENGINE == "sparsa":',
             "    SPARSA_ROOT = install.ensure_sparsa(BUILDS, refresh=REFRESH_WHEELS)",
             "    print(\"sparsa:\", SPARSA_ROOT)",
-            f'elif ENGINE == "hyperqwen":',
+            'elif ENGINE == "hyperqwen":',
             "    HYPERQWEN_ROOT = install.ensure_hyperqwen(BUILDS, refresh=REFRESH_WHEELS)",
             "    print(\"hyperqwen:\", HYPERQWEN_ROOT)",
-            f'elif ENGINE == "ninfer":',
+            'elif ENGINE == "ninfer":',
             "    NINFER_BIN = install.ensure_ninfer(BUILDS, G[\"arch\"], refresh=REFRESH_WHEELS)",
             "    print(\"ninfer-serve:\", NINFER_BIN)",
             'elif ENGINE == "transformers":',
             '    print("Transformers", install.ensure_transformers(BUILDS, refresh=REFRESH_WHEELS))',
-            f'elif ENGINE == "basalt":',
+            'elif ENGINE == "basalt":',
             "    BASALT_ROOT = install.ensure_basalt(BUILDS, G[\"arch\"], refresh=REFRESH_WHEELS)",
             "    print(\"basalt:\", BASALT_ROOT)",
-            f'elif ENGINE == "strata_nvfp4":',
+            'elif ENGINE == "strata_nvfp4":',
             "    STRATA_NVFP4_ROOT = install.ensure_strata_nvfp4(BUILDS, G[\"arch\"], refresh=REFRESH_WHEELS)",
             "    print(\"strata-nvfp4:\", STRATA_NVFP4_ROOT)",
             "print(\"Install log →\", WS.logs / \"install.log\")",
@@ -1424,11 +1448,12 @@ def write_all(root: Path | None = None):
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(json.dumps(build_bench_notebook(rt), indent=1) + "\n")
         written.append(path)
-    # A model dropped from a runtime's list loses its notebook.
+    # Report retired notebooks for review instead of deleting unrecognized files.
     for rt in RUNTIMES:
         for old in (root / "notebooks" / RUNTIMES[rt]["folder"]).glob("*/*.ipynb"):
             if old not in written:
-                old.unlink()
+                # An unrecognized file may be a user's notebook or contain unsaved results.
+                print(f"Review unplanned notebook (kept): {old}")
     prep = root / PREPARE_NOTEBOOK
     prep.parent.mkdir(parents=True, exist_ok=True)
     prep.write_text(json.dumps(build_prepare_notebook(), indent=1) + "\n")

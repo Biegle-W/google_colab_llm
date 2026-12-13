@@ -14,5 +14,7 @@ jobs:
         run: python tools/check_notebooks.py
       - name: Check staged content and embedded notebook code for private data
         run: python tools/check_privacy.py
-      - name: Unit tests
-        run: python -m unittest notebook_code.tests.test_units notebook_code.tests.test_gateway notebook_code.tests.test_phases notebook_code.tests.test_transformers
+      - name: Install test dependencies
+        run: python -m pip install PyYAML requests
+      - name: Run all local tests
+        run: python -m unittest discover -s notebook_code/tests -t .
