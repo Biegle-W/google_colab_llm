@@ -11,6 +11,7 @@ import json
 import os
 from pathlib import Path
 import shutil
+import secrets
 import signal
 import subprocess
 import sys
@@ -55,11 +56,18 @@ def main():
     parser.add_argument("--existing", action="store_true", help="Use a separately started gateway and hub key")
     parser.add_argument("--port", type=int, help="Local port (automatic for dsh, 8080 with --existing)")
     parser.add_argument("--dsh", default=shutil.which("dsh") or MAC_DSH)
+    parser.add_argument("--validate", action="store_true", help="Test chat, real dsh read, cancellation and cleanup")
+    parser.add_argument("--model", help="Chat model for --validate")
     parser.add_argument("--profile", default="web", choices=("web", "headless", "tui"))
     parser.add_argument("args", nargs=argparse.REMAINDER, help="Arguments for dsh after --")
     args = parser.parse_args()
     if not shutil.which(args.dsh):
         parser.error("Specify the installed dsh executable with --dsh.")
+    if args.model and not args.validate:
+        parser.error("--model requires --validate.")
+    if args.validate and (args.existing or args.workers < 2):
+        parser.error("Validation needs the managed gateway with at least two workers.")
+    owner = secrets.token_hex(16) if args.validate else None
     if args.existing:
         key = (os.getenv("COLAB_LLM_API_KEY") or getpass.getpass("Notebook hub API key: ")).strip()
         if not key:
@@ -68,15 +76,19 @@ def main():
     else:
         if not args.project:
             parser.error("Pass --project YOUR_PROJECT_ID or set COLAB_QUOTA_PROJECT.")
-        connection = dsh_gateway(Colab(args.project, args.runtime), args.port or 0, args.workers)
+        connection = dsh_gateway(Colab(args.project, args.runtime), args.port or 0, args.workers, validation=owner)
     signal.signal(signal.SIGTERM, signal.default_int_handler)
     try:
         with connection as (port, key):
+            if args.validate:
+                from notebook_code.validation import validate
+                print(json.dumps(validate(port, key, [args.dsh], args.model, owner=owner), indent=2))
+                return 0
             return launch(args, port, key)
     except KeyboardInterrupt:
         return 130
-    except OSError as exc:
-        parser.error(f"Cannot start dsh with the local gateway ({exc}).")
+    except (OSError, RuntimeError, http.client.HTTPException) as exc:
+        parser.error(str(exc) if isinstance(exc, RuntimeError) else type(exc).__name__)
 
 
 def launch(args, port, key):

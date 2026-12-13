@@ -104,6 +104,7 @@ class Gateway(unittest.TestCase):
 
             local = serve(gw.Handler)
             local.key = key
+            local.admission = gw.Admission()
             local.pool = queue.Queue()
             local.pool.put(Kernel())
             url = f"http://127.0.0.1:{local.server_port}/v1/chat/completions"
@@ -185,5 +186,5 @@ class Gateway(unittest.TestCase):
               patch.object(colab_dsh.signal, "signal"),
               patch.object(colab_dsh.subprocess, "call", side_effect=run) as launch):
             self.assertEqual(colab_dsh.main(), 0)
-            start.assert_called_once_with(colab.return_value, 0, 2)
+            start.assert_called_once_with(colab.return_value, 0, 2, validation=None)
             self.assertFalse(Path(launch.call_args.args[0][4]).exists())

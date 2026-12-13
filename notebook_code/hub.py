@@ -11,11 +11,15 @@ import hmac
 import http.client
 import json
 import threading
+import socket
+import re
+import uuid
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import unquote, urlsplit
 
-from . import backends, catalog, gpu, idle_guard
+from . import backends, catalog, gpu, idle_guard, reliability
+from .privacy import clean
 
 MAX_BODY = 32 * 1024 * 1024
 KEEPALIVE = 10            # seconds between SSE comment keep-alives
@@ -39,7 +43,7 @@ class Hub:
     def __init__(self, entries, vram_gb, store, bins, log_dir, ctx_overrides=None, launch=backends.launch,
                  serving=backends.serving, gpu_used=gpu.used_mib, sleep=time.sleep, now=time.monotonic,
                  ready_timeout=backends.READY_TIMEOUT, gpu_name="", log=print, ram_gb=None, disk_gb=None,
-                 arch=None):
+                 arch=None, monitor=False):
         self.vram_gb, self.gpu_name = vram_gb, gpu_name
         self.ram_gb, self.disk_gb = ram_gb, disk_gb
         self.all_entries = catalog.by_id(entries)
@@ -48,7 +52,7 @@ class Hub:
         self.arch = arch
         self.ctx_overrides = ctx_overrides or {}
         self._launch, self._serving, self._gpu_used = launch, serving, gpu_used
-        self.sleep, self.now, self.ready_timeout, self.log = sleep, now, ready_timeout, log
+        self.sleep, self.now, self.ready_timeout, self.log = sleep, now, ready_timeout, lambda msg: log(clean(msg))
         self.cond = threading.Condition()
         self.engine = None        # running backends.Engine
         self.active = None        # model id that is ready to serve
@@ -62,7 +66,67 @@ class Hub:
         self.worker = threading.Thread(target=self._loader_loop, name="hub-loader", daemon=True)
         # Tell the idle guard (idle_guard.py) the runtime is in use while requests, loads or downloads run.
         threading.Thread(target=self._activity_loop, name="hub-activity", daemon=True).start()
+        self.admission = reliability.Admission()
+        self.failures = {}
+        self.blocked = {}
+        self.resources = {}
+        self.monitored = monitor
+        self.sample_id = 0
+        self.pressure = {}
+        self.instance = self.next_instance = None
+        self.cancelled = 0
+        self.cancel_load = False
         self.worker.start()
+        if monitor:
+            threading.Thread(target=self._monitor, name="hub-monitor", daemon=True).start()
+
+    def _failure(self, model):
+        recent = [t for t in self.failures.get(model, []) if self.now() - t < 300]
+        self.failures[model] = recent + [self.now()]
+        if len(recent) >= 2:
+            self.blocked[model] = "repeated engine failures"
+
+    def _monitor(self):
+        while not self.stopping:
+            try:
+                self.observe(reliability.sample(self.store))
+            except Exception as exc:
+                self.log(f"[hub] monitor failed ({type(exc).__name__})")
+            time.sleep(3)
+
+    def observe(self, resources):
+        with self.cond:
+            self.resources = resources
+            self.sample_id += 1
+            if self.active and not self.engine.alive:
+                self._failure(self.active)
+                self.active = None
+            model = self.active or self.loading
+            self.pressure = {(model, k): self.pressure.get((model, k), 0) + 1
+                             for k, floor in reliability.FLOORS.items()
+                             if model and resources.get(k) is not None and resources[k] < floor}
+            for (_, key), count in self.pressure.items():
+                if count >= 3:
+                    self.blocked[model] = "critical " + key
+                    if self.active:
+                        self.engine.stop()
+                        self.engine = self.active = None
+                    self.cond.notify_all()
+                    break
+
+    def reset(self):
+        with self.cond:
+            if self.inflight or self.loading or self.target:
+                raise HubError(409, "Wait for the current operation.", "backend_busy")
+            self.blocked.clear()
+            self.pressure.clear()
+            self.failures.clear()
+            self.errors.clear()
+
+    def _check(self, model):
+        if model in self.blocked:
+            raise HubError(503, "Model paused: " + self.blocked[model] + ". Check resources and reset.",
+                           "guard_tripped")
 
     # ---- model info ------------------------------------------------------------------------
     def context(self, model_id):
@@ -77,6 +141,10 @@ class Hub:
                 "context_length": self.context(e["id"]),
                 "size_gb": e["size_gb"], "loaded": self.active == e["id"], "loading": self.loading == e["id"],
                 "downloaded": st["on_drive"], "experimental": bool(e.get("experimental"))}
+        quant = re.search(r"(?i)\b(?:UD-)?(?:I?Q[0-9][A-Z0-9_]*|[A-Z]*FP[0-9]+|INT[0-9]+|AWQ|GPTQ)\b",
+                          e["name"])
+        info["quant"] = e.get("quant") or (quant[0] if quant else None)
+        info["storage"] = "disk streaming" if catalog.streams_from_disk(e) else "local"
         if kind == "image":
             info["max_edge"] = info["context_length"]
         return info
@@ -85,6 +153,9 @@ class Hub:
         with self.cond:
             return {"gpu": self.gpu_name, "vram_gb": self.vram_gb, "active": self.active, "loading": self.loading,
                     "phase": self.phase, "inflight": self.inflight, "switching": self.switching,
+                    "sample_id": self.sample_id if self.monitored else None,
+                    "cancelled": self.cancelled, "resources": dict(self.resources), "blocked": dict(self.blocked),
+                    "queue": self.admission.status(), "instance": self.instance if self.active else None,
                     "errors": {k: {"message": v[0], "code": v[1]} for k, v in self.errors.items()},
                     "downloads": dict(self.store.progress),
                     "local_free_gb": round(self.store.free_gb(), 1), "models": list(self.entries)}
@@ -101,18 +172,22 @@ class Hub:
                 idle_guard.touch_activity()
             time.sleep(every)
 
-    def acquire(self, model_id, progress=lambda: None, timeout=NONSTREAM_WAIT):
+    def acquire(self, model_id, progress=lambda: None, timeout=NONSTREAM_WAIT, owner=None):
         """Reserve the engine for one request, loading the model if needed. Returns the engine's port."""
         idle_guard.touch_activity()
         if model_id not in self.entries:
             raise HubError(404, "Unknown model, or it does not fit this GPU. Use GET /v1/models.", "model_not_found")
         deadline = self.now() + timeout
         with self.cond:
+            if owner and (self.active or self.loading or self.target):
+                raise HubError(409, "Validation needs an empty hub.", "backend_busy")
             while True:
                 if self.stopping:
                     raise HubError(503, "The hub is shutting down.", "hub_stopping")
                 if self.active == model_id and self.engine is not None and not self.engine.alive:
+                    self._failure(model_id)
                     self.active = None                             # the engine crashed; reload on demand
+                self._check(model_id)
                 if self.active == model_id and not self.switching:
                     self.inflight += 1
                     return self.engine.port
@@ -122,6 +197,7 @@ class Hub:
                         raise HubError(503, err[0], err[1])
                     self.errors.pop(model_id, None)
                 if self.target is None and self.loading is None:
+                    self.next_instance = owner
                     self.target = model_id
                     self.cond.notify_all()
                 remaining = deadline - self.now()
@@ -129,7 +205,16 @@ class Hub:
                     raise HubError(503, f"{model_id} is still loading ({self.phase or 'waiting'}); retry shortly.",
                                    "model_loading", retry_after=15)
                 self.cond.wait(min(1.0, remaining))
-                progress()
+                try:
+                    progress()
+                except OSError:
+                    # Admission grants only one generation slot. A normal 503 timeout
+                    # keeps warming the model, but a disconnected client has gone away.
+                    if self.loading == model_id:
+                        self.cancel_load = True
+                    elif self.target == model_id:
+                        self.target = None
+                    raise
 
     def release(self):
         with self.cond:
@@ -151,12 +236,15 @@ class Hub:
             except HubError as e:
                 error = e
             except Exception as e:                                  # download failures, disk full, launch errors
-                error = HubError(503, f"{model} could not be loaded: {e}", "backend_start_failed")
+                error = HubError(503, f"{model} could not be loaded ({type(e).__name__})", "backend_start_failed")
             with self.cond:
                 self.loading, self.phase, self.switching = None, "", False
-                if error:
+                self.cancel_load = False
+                if error and error.code != "client_disconnected":
                     self.log(f"[hub] load of {model} failed: {error}")
-                    self.errors[model] = (str(error), error.code, self.now())
+                    if error.code in ("backend_start_failed", "backend_start_timeout"):
+                        self._failure(model)
+                    self.errors[model] = (clean(str(error)), error.code, self.now())
                 else:
                     self.errors.pop(model, None)
                 self.cond.notify_all()
@@ -164,6 +252,13 @@ class Hub:
     def _set_phase(self, text):
         with self.cond:
             self.phase = text
+
+    def _check_load(self, model_id):
+        self._check(model_id)
+        if self.stopping:
+            raise HubError(503, "The hub is shutting down.", "hub_stopping")
+        if self.cancel_load:
+            raise HubError(499, "Client disconnected.", "client_disconnected")
 
     def _load(self, model_id):
         entry = self.entries[model_id]
@@ -178,6 +273,7 @@ class Hub:
         # 2. Wait for in-flight replies, then stop the old engine.
         self._set_phase("waiting for the current model's replies to finish")
         with self.cond:
+            self._check_load(model_id)
             self.switching = True
             deadline = self.now() + DRAIN_TIMEOUT
             while self.inflight > 0:
@@ -191,41 +287,45 @@ class Hub:
             self._wait_gpu_free()
         # 3. Start the new engine and wait until it answers.
         self._set_phase("starting the engine")
+        self._check_load(model_id)
         engine = self._launch(entry, path, ctx, self.bins, self.log_dir)
-        # Strata's launcher asks to be run again when its post-load check fails; do that once.
-        retries = 1 if engine.detaching else 0
-        timeout = (self.ready_timeout + backends.start_copy_seconds(entry)
-                   + backends.start_build_seconds(entry, self.bins))
-        deadline = self.now() + timeout
-        while True:
-            if self.stopping:
-                engine.stop()
-                raise HubError(503, "The hub is shutting down.", "hub_stopping")
-            if engine.settled and engine.alive and self._serving(engine.port, catalog.served_name(entry),
-                                                                 backend=entry.get("backend")):
-                break
-            if not engine.alive:
-                tail = backends.log_tail(engine.log_path, 15).strip().splitlines()
-                reason = tail[-1] if tail else "see " + engine.log_path
-                if retries > 0:
-                    retries -= 1
-                    self.log(f"[hub] {entry['backend']} did not start {model_id} ({reason[:200]}); starting it again")
-                    engine.stop()
-                    self._wait_gpu_free()
-                    engine = self._launch(entry, path, ctx, self.bins, self.log_dir)
-                    deadline = self.now() + timeout
-                    continue
-                raise HubError(503, f"{entry['backend']} could not start {model_id}: {reason}",
-                               "backend_start_failed")
-            if self.now() >= deadline:
-                engine.stop()
-                raise HubError(504, f"{model_id} did not become ready in {timeout // 60} minutes.",
-                               "backend_start_timeout")
-            self._set_phase(f"loading into GPU memory ({int(deadline - self.now())} s left before timeout)")
-            self.sleep(POLL)
-        with self.cond:
-            self.engine, self.active = engine, model_id
-            self.log(f"[hub] {model_id} is ready (context {ctx})")
+        try:
+            # Strata's launcher asks to be run again when its post-load check fails; do that once.
+            retries = 1 if engine.detaching else 0
+            timeout = (self.ready_timeout + backends.start_copy_seconds(entry)
+                       + backends.start_build_seconds(entry, self.bins))
+            deadline = self.now() + timeout
+            while True:
+                self._check_load(model_id)
+                if engine.settled and engine.alive and self._serving(engine.port, catalog.served_name(entry),
+                                                                     backend=entry.get("backend")):
+                    break
+                if not engine.alive:
+                    reason = "engine could not load the model; check the private engine log"
+                    if retries > 0:
+                        retries -= 1
+                        self.log(f"[hub] {entry['backend']} did not start {model_id} ({reason[:200]}); starting it again")
+                        engine.stop()
+                        self._wait_gpu_free()
+                        self._check_load(model_id)
+                        engine = self._launch(entry, path, ctx, self.bins, self.log_dir)
+                        deadline = self.now() + timeout
+                        continue
+                    raise HubError(503, f"{entry['backend']} could not start {model_id}: {reason}",
+                                   "backend_start_failed")
+                if self.now() >= deadline:
+                    raise HubError(504, f"{model_id} did not become ready in {timeout // 60} minutes.",
+                                   "backend_start_timeout")
+                self._set_phase(f"loading into GPU memory ({int(deadline - self.now())} s left before timeout)")
+                self.sleep(POLL)
+            with self.cond:
+                self._check_load(model_id)
+                self.instance = self.next_instance or uuid.uuid4().hex
+                self.engine, self.active = engine, model_id
+        except Exception:
+            engine.stop()
+            raise
+        self.log(f"[hub] {model_id} is ready (context {ctx})")
         if entry.get("backend") == "maya":
             self._save_maya_build()
 
@@ -264,9 +364,11 @@ class Hub:
                 self.log(f"[hub] prefetch of {model_id} failed: {e}")
         threading.Thread(target=run, name=f"prefetch-{model_id}", daemon=True).start()
 
-    def unload(self):
+    def unload(self, expected=None):
         with self.cond:
-            if self.inflight:
+            if expected is not None and (not self.active or expected != self.instance):
+                raise HubError(409, "Engine changed.", "instance_changed")
+            if self.inflight or self.loading or self.target or self.admission.status()["queued"]:
                 raise HubError(409, "A request is still being answered.", "backend_busy")
             old, self.engine, self.active = self.engine, None, None
         if old is not None:
@@ -284,10 +386,11 @@ def make_handler(hub, token):
     token = token.encode()
 
     class Handler(BaseHTTPRequestHandler):
+        timeout = 30
         protocol_version = "HTTP/1.1"
 
         def log_request(self, code="-", size="-"):         # method, path and status; never bodies or credentials
-            print(self.command, urlsplit(self.path).path, getattr(code, "value", code), flush=True)
+            print(self.command, getattr(code, "value", code), flush=True)
 
         def log_message(self, fmt, *args):
             pass
@@ -343,7 +446,7 @@ def make_handler(hub, token):
             length = int(self.headers.get("Content-Length", "0"))
             if not 0 < length <= MAX_BODY:
                 raise OverflowError
-            body = self.rfile.read(length)
+            body = hub.admission.read(self.rfile, length)
             if len(body) != length:
                 raise ValueError("incomplete body")
             data = json.loads(body)
@@ -352,25 +455,33 @@ def make_handler(hub, token):
             return body, data
 
         def do_POST(self):
+            self.close_connection = True
             if not self.authorized():
                 return
             path = urlsplit(self.path).path
             try:
                 body, data = self.read_json()
+            except reliability.Busy:
+                return self.error_json(429, "Too many uploads.", "queue_busy", 5)
             except OverflowError:
                 return self.error_json(413, "Request must be between 1 byte and 32 MiB.", "body_size")
             except (ValueError, OSError):
                 return self.error_json(400, "Invalid JSON request.", "bad_request")
-            self.close_connection = True
             if path == "/v1/hub/prefetch":
                 try:
                     hub.prefetch(str(data.get("model", "")))
                 except HubError as e:
                     return self.error_json(e.status, str(e), e.code)
                 return self.send_json(202, {"status": "started", "model": data["model"]})
+            if path == "/v1/hub/reset":
+                try:
+                    hub.reset()
+                except HubError as e:
+                    return self.error_json(e.status, str(e), e.code)
+                return self.send_json(200, {"status": "reset"})
             if path == "/v1/hub/unload":
                 try:
-                    hub.unload()
+                    hub.unload(data.get("instance"))
                 except HubError as e:
                     return self.error_json(e.status, str(e), e.code)
                 return self.send_json(200, {"status": "unloaded"})
@@ -386,15 +497,33 @@ def make_handler(hub, token):
                 if (path in KIND_PATHS.values() or kind in KIND_PATHS) and path != want:
                     return self.error_json(400, f"{model} is a{'n' if kind == 'image' else ''} {kind} model; "
                                                 f"use {want}.", "wrong_endpoint")
+            self.owner = data.pop("_validation", None)
+            if self.owner is not None:
+                if not isinstance(self.owner, str) or not re.fullmatch("[0-9a-f]{32}", self.owner):
+                    return self.error_json(400, "Invalid validation ID.", "bad_request")
+                body = json.dumps(data).encode()
             entry = hub.entries.get(model)
             if entry is not None and catalog.served_name(entry) != model:
                 # The engine answers to a fixed name of its own (HyperQwen); clients keep using the catalog id.
                 data["model"] = catalog.served_name(entry)
                 body = json.dumps(data).encode()
+            with reliability.ClientWatch(self.connection) as self.watch:
+                try:
+                    with hub.admission.enter(len(body), self.watch):
+                        try:
+                            return self.generate(model, path, body, data)
+                        finally:
+                            if self.watch.cancelled.is_set():
+                                with hub.cond:
+                                    hub.cancelled += 1
+                except reliability.Busy:
+                    return self.error_json(429, "Generation queue busy.", "queue_busy", 5)
+
+        def generate(self, model, path, body, data):
             if data.get("stream") and path not in KIND_PATHS.values():
                 return self.stream(model, path, body)
             try:
-                port = hub.acquire(model, timeout=NONSTREAM_WAIT)
+                port = hub.acquire(model, self.watch.check, timeout=NONSTREAM_WAIT, owner=self.owner)
             except HubError as e:
                 return self.error_json(e.status, str(e), e.code, e.retry_after)
             try:
@@ -405,15 +534,21 @@ def make_handler(hub, token):
         def forward(self, port, path, body):
             conn = http.client.HTTPConnection("127.0.0.1", port, timeout=86400)
             try:
+                conn.connect()
+                upstream = conn.sock
+                self.watch.bind(lambda: upstream.shutdown(socket.SHUT_RDWR))
                 conn.request("POST", path, body, {"Content-Type": "application/json"})
                 resp = conn.getresponse()
+                if resp.status >= 400:
+                    return self.error_json(resp.status, "Engine rejected request.", "backend_error")
                 payload = resp.read()
                 self.send_response(resp.status)
                 self.send_header("Content-Type", resp.getheader("Content-Type", "application/json"))
                 self.send_header("Content-Length", str(len(payload)))
                 self.end_headers()
                 self.wfile.write(payload)
-            except OSError:
+            except (OSError, http.client.HTTPException):
+                self.watch.check()
                 self.error_json(503, "Engine connection failed; see /content/hub_logs.", "backend_unavailable")
             finally:
                 conn.close()
@@ -438,31 +573,31 @@ def make_handler(hub, token):
             last = [time.monotonic()]
 
             def progress():
+                self.watch.check()
                 if time.monotonic() - last[0] >= KEEPALIVE:
                     write(f": loading {model} - {hub.phase}\n\n".encode())
                     last[0] = time.monotonic()
             try:
-                port = hub.acquire(model, progress, timeout=STREAM_WAIT)
+                port = hub.acquire(model, progress, timeout=STREAM_WAIT, owner=self.owner)
             except HubError as e:
                 return event_error(e.status, str(e), e.code)
             except OSError:
                 return
             conn = http.client.HTTPConnection("127.0.0.1", port, timeout=86400)
             try:
+                conn.connect()
+                upstream = conn.sock
+                self.watch.bind(lambda: upstream.shutdown(socket.SHUT_RDWR))
                 conn.request("POST", path, body, {"Content-Type": "application/json"})
                 resp = conn.getresponse()
                 if resp.status != 200:
-                    payload = resp.read()
-                    try:
-                        message = json.loads(payload)["error"]["message"]
-                    except (ValueError, KeyError, TypeError):
-                        message = payload.decode(errors="replace")[:500]
-                    return event_error(resp.status, message, "backend_error")
+                    return event_error(resp.status, "Engine rejected request.", "backend_error")
                 while chunk := resp.read1(65536):
                     write(chunk)
             except (BrokenPipeError, ConnectionResetError):
-                pass
-            except OSError:
+                self.watch.cancelled.set()
+            except (OSError, http.client.HTTPException):
+                self.watch.check()
                 try:
                     event_error(503, "Engine connection failed; see /content/hub_logs.", "backend_unavailable")
                 except OSError:

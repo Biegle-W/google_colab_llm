@@ -221,7 +221,9 @@ class ModelStore:
     def __init__(self, drive_dir, local_dir, token=None, downloader=hf_download, min_free_gb=8, log=print):
         self.drive_root = Path(drive_dir) / "models"
         self.local_root = Path(local_dir)
-        self.token, self.downloader, self.min_free_gb, self.log = token, downloader, min_free_gb, log
+        from .privacy import clean
+        self.token, self.downloader, self.min_free_gb = token, downloader, min_free_gb
+        self.log = lambda msg: log(clean(msg))
         self.drive_root.mkdir(parents=True, exist_ok=True)
         self.local_root.mkdir(parents=True, exist_ok=True)
         self.progress = {}          # model id -> {"phase", "done_bytes", "total_bytes"}

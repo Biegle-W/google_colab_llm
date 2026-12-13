@@ -923,15 +923,37 @@ def build_notebook(engine: str, runtime: str | None = None, model: str | None = 
             ]),
         ]
 
+    if not is_image:
+        cells += [
+            _md(["## 7b. Optional dsh validation",
+                 "Run on an idle hub. To include cold load and GPU release, skip cell 7 and start with no model loaded.",
+                 "This runs real read-only dsh in a temporary workspace. A previously loaded model stays loaded.",
+                 "For the Mac and Google gateway path, run `uv run tools/colab_dsh.py --validate` on your Mac instead."]),
+            _code([
+                'RUN_VALIDATION = False  # @param {type:"boolean"}',
+                'if RUN_VALIDATION:',
+                '    from notebook_code import dsh_web, validation',
+                '    root = dsh_web.ensure(BUILDS)',
+                '    node, cli = dsh_web.paths(root)',
+                '    env = dsh_web.run_env(root, "/tmp", API_KEY)',
+                '    report = validation.validate(PORT, API_KEY, [str(node), str(cli)], MODEL, env["PATH"])',
+                '    WS.save_json(WS.status, f"validation-{ENGINE}", report)',
+                '    print(json.dumps(report, indent=2))',
+            ]),
+        ]
+
     cells += [
-        _md(["## 8. Status and logs (re-run any time)"]),
+        _md(["## 8. Status and logs (re-run any time)",
+             "After resolving a resource or crash warning, reset manually with "
+             '`requests.post(f"http://127.0.0.1:{PORT}/v1/hub/reset", headers=AUTH, json={})`.']),
         _code([
             "st = requests.get(f\"http://127.0.0.1:{PORT}/v1/hub/status\", headers=AUTH).json()",
             "WS.save_json(WS.status, f\"hub-status-{ENGINE}\", st)",
-            "print(json.dumps({k: st[k] for k in (\"gpu\", \"vram_gb\", \"active\", \"loading\", \"phase\", \"inflight\", \"errors\", \"local_free_gb\")}, indent=1))",
+            "print(json.dumps({k: st[k] for k in (\"gpu\", \"vram_gb\", \"active\", \"loading\", \"phase\", \"inflight\", \"errors\", \"local_free_gb\", \"resources\", \"blocked\", \"queue\")}, indent=1))",
             "for mid, p in st[\"downloads\"].items():",
             "    print(f\"  {mid}: {p.get('phase')} {p.get('done_bytes', 0) / 1e9:.1f} / {p.get('total_bytes', 0) / 1e9:.1f} GB\")",
-            "print(\"\\n--- hub log (Drive) ---\"); print(open(HUB_LOG).read()[-1500:])",
+            "from notebook_code.privacy import clean",
+            "print(\"\\n--- hub log (Drive) ---\"); print(clean(open(HUB_LOG).read())[-1500:])",
             "!nvidia-smi --query-gpu=memory.used,memory.total --format=csv",
             "print(\"Outputs →\", WS.outputs)",
         ]),

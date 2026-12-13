@@ -24,6 +24,10 @@ import time
 import uuid
 from urllib.parse import urlsplit
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from notebook_code.reliability import Admission, Busy, ClientWatch
+from notebook_code.privacy import clean
+
 MCP = "https://colaboratory.googleapis.com/mcp"
 MAX_BODY = 8 * 1024 * 1024
 GET = {"/health", "/v1/models", "/v1/hub/status"}
@@ -199,6 +203,11 @@ class Kernel:
                 print("Could not confirm gateway session cleanup.", type(e).__name__, file=sys.stderr)
             self.session = None
 
+    def abort(self):
+        ws = self.ws
+        if ws is not None:
+            ws.abort()  # wake recv; request() owns session deletion
+
     def request(self, code):
         import requests
         import websocket
@@ -230,6 +239,7 @@ class Kernel:
                 self.ws.client_id = sid
                 self.ws.settimeout(120)
                 self.opened = time.monotonic()
+            self.watch.check()
             yield from frames(self.ws, code)
             self.last_used = time.monotonic()
         except BaseException:
@@ -250,6 +260,8 @@ class Handler(BaseHTTPRequestHandler):
         self.send_response(status)
         self.send_header("Content-Type", "application/json")
         self.send_header("Connection", "close")
+        if status == 429:
+            self.send_header("Retry-After", "5")
         self.send_header("Content-Length", str(len(data)))
         self.end_headers()
         self.wfile.write(data)
@@ -265,20 +277,38 @@ class Handler(BaseHTTPRequestHandler):
                 return self.fail(404, "Unsupported endpoint.")
             body = b""
         else:
-            if path not in POST:
+            owner = getattr(self.server, "validation", None)
+            if path not in POST and not (owner and path == "/v1/hub/unload"):
                 return self.fail(404, "Unsupported endpoint.")
             length = self.headers.get("Content-Length", "")
             if self.headers.get("Transfer-Encoding") or not re.fullmatch(r"[0-9]{1,10}", length):
                 return self.fail(400, "Supply a Content-Length.")
             if not 0 < int(length) <= MAX_BODY:
                 return self.fail(413, "Request exceeds the 8 MiB limit or is empty.")
-            body = self.rfile.read(int(length))
+            try:
+                body = self.server.admission.read(self.rfile, int(length))
+            except Busy:
+                return self.fail(429, "Too many uploads.")
             if len(body) != int(length):
                 return self.fail(400, "Incomplete request.")
-        try:
-            kernel = self.server.pool.get_nowait()
-        except queue.Empty:
-            return self.fail(429, "Gateway busy. Try again after the current request.")
+            if path == "/v1/hub/unload" and body != json.dumps({"instance": owner}).encode():
+                return self.fail(403, "Only the validation engine may be unloaded.")
+        with ClientWatch(self.connection) as watch:
+            try:
+                with self.server.admission.enter(len(body), watch):
+                    kernel = self.server.pool.get_nowait()
+                    try:
+                        kernel.watch = watch
+                        watch.bind(getattr(kernel, "abort", None))
+                        self.forward(kernel, path, body)
+                    finally:
+                        watch.stop()  # detach before another request can borrow the kernel
+                        kernel.watch = None
+                        self.server.pool.put(kernel)
+            except Busy:
+                self.fail(429, "Gateway queue busy. Try again shortly.")
+
+    def forward(self, kernel, path, body):
         sent = False
         try:
             hub_key = None if getattr(self.server, "managed_dsh", False) else self.server.key
@@ -298,14 +328,14 @@ class Handler(BaseHTTPRequestHandler):
                     self.wfile.write(b"%x\r\n" % len(data) + data + b"\r\n")
                 self.wfile.write(b"0\r\n\r\n")
         except (BrokenPipeError, ConnectionResetError):
-            if not sent:
+            if not sent and not kernel.watch.cancelled.is_set():
                 self.fail(502, "Colab disconnected.")
         except Exception as e:
+            if kernel.watch.cancelled.is_set():
+                return
             print("Gateway request failed", type(e).__name__, flush=True, file=sys.stderr)
-            if not sent:
-                self.fail(502, str(e) if isinstance(e, GatewayError) else "Colab connection failed.")
-        finally:
-            self.server.pool.put(kernel)
+            if not sent and not kernel.watch.cancelled.is_set():
+                self.fail(502, clean(str(e)) if isinstance(e, GatewayError) else "Colab connection failed.")
 
     do_GET = do_POST = handle_api
 
@@ -316,6 +346,7 @@ def gateway(colab, port, workers, key):
     with ThreadingHTTPServer(("127.0.0.1", port), Handler) as server:
         server.managed_dsh = key is None
         server.key = secrets.token_urlsafe(32) if server.managed_dsh else key
+        server.admission = Admission(workers)
         server.pool = queue.LifoQueue()
         kernels = [Kernel(colab) for _ in range(workers)]
         for kernel in kernels:
@@ -328,8 +359,9 @@ def gateway(colab, port, workers, key):
 
 
 @contextlib.contextmanager
-def dsh_gateway(colab, port, workers):
+def dsh_gateway(colab, port, workers, validation=None):
     with gateway(colab, port, workers, None) as server:
+        server.validation = validation
         thread = threading.Thread(target=server.serve_forever, daemon=True)
         thread.start()
         try:

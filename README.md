@@ -73,6 +73,10 @@ sessions and one on the user's computer), so **read this whole section before to
   edit the CSV, not the tables between the `RESULTS` markers.
 - `python tools/check_notebooks.py` (also the `notebooks` GitHub Actions check) rejects notebooks with outputs.
 
+- Enable the local privacy check once per checkout with `git config --local core.hooksPath .githooks`.
+  Run `python3 tools/check_privacy.py` to check the Git index, including embedded notebook code. CI runs
+  the same check. Patterns can miss private data, so review staged content before publishing.
+
 <!-- RESULTS:START -->
 
 ## Tested on Colab
@@ -236,6 +240,30 @@ Use `--runtime runtimes/...` if multiple runtimes are active. For a single reque
 `uv run tools/colab_dsh.py --profile headless -- "Reply with the word orchid."`
 Use `--dsh /path/to/dsh` if needed. The launcher picks an available port and allows two concurrent requests
 by default. Use `--workers 1` to reduce kernel memory use.
+
+### Optional validation and recovery
+
+With the hub running and idle, run `uv run tools/colab_dsh.py --validate` on the Mac. Use
+`--model MODEL_ID` to select a chat model. This exercises the Google gateway with at least two workers.
+For a direct test inside Colab, enable cell 7b instead. Both paths use an existing runtime and consume
+inference time. They check model discovery, incremental streaming, chat, a real read-only dsh call on a
+random temporary file, the exact follow-up answer, and cancellation. The temporary profile is discarded.
+Skip cell 7 for a cold test. Validation unloads only its own engine and checks free GPU memory against the
+starting value within 256 MiB when telemetry is available. A warm test leaves the existing engine loaded.
+Neither command releases the Colab runtime. Disconnect and delete it when done.
+
+The Mac prints JSON. Cell 7b also saves it under the workspace status directory. Time to first content
+includes loading on a cold start. Prefill and cached token counts rely on engine reports. Decode speed
+uses engine timings when available, otherwise completion token counts and elapsed time from first to
+last content. Missing metrics are null. The tool round trip has a separate wall time.
+
+Each gateway and hub queue admits up to 16 waiters and 64 MiB of waiting bodies for up to 80 seconds.
+A full queue or expired wait returns HTTP 429 with Retry-After. The hub runs one generation at a time in
+arrival order. Disconnecting interrupts the dedicated relay and the engine HTTP request. A background
+model download may still finish. Cell 8 shows queue depth, active requests, GPU utilization and headroom.
+Three consecutive samples below 64 MiB free VRAM, 384 MiB available RAM or 0.5 GB free disk pause the
+model. Three engine failures within five minutes also pause it. Resolve the cause, then use the authenticated
+reset shown in cell 8. The idle shutdown guard remains separate.
 
 ### Other connections
 
@@ -615,3 +643,8 @@ Newest last. Every session adds a dated entry when it finishes something.
   and verified zero assignments within 51 seconds of the request. This connectivity check was outside the benchmark catalog.
 - 2026-12-12 (Mac): Replaced the personal quota project and local account details in the public setup example
   with placeholders. The local configuration is unchanged.
+- 2026-12-12 (Mac): Added bounded request queues, client disconnect handling, resource and crash guards,
+  a staged privacy check and optional dsh validation in the Mac launcher and all 33 chat notebooks.
+  Ran the installed Mac dsh through the local gateway and hub with relay subprocesses and a mock engine.
+  Verified discovery, streaming, chat, one real file read and exact follow-up, cancellation and owned unload.
+  No Colab runtime was started. Live Google session cleanup and GPU memory recovery remain unverified.

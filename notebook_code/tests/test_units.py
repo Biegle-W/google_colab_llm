@@ -1791,7 +1791,7 @@ class TailscaleKeyFile(unittest.TestCase):
     def test_key_read_from_file_or_txt_upload(self):
         tmp = tempfile.mkdtemp()
         path = os.path.join(tmp, "tailscale_authkey")
-        key = "tskey-auth-k1234567890abcdef-ABCDEFGHIJKLMNOP"
+        key = "tskey-auth-" + "A" * 32
         open(path, "w").close()                                                     # empty placeholder
         open(path + ".txt", "w", encoding="utf-8-sig").write(key + "\r\n")          # Windows upload with BOM
         self.assertEqual(tunnel.load_or_ask_tailscale_authkey(path, log=lambda *a: None), key)

@@ -147,7 +147,7 @@ def main(argv=None):
     disk = a.disk_gb if a.disk_gb is not None else model_disk_gb(a.local_dir)
     h = hub.Hub(entries, vram, store, bins, a.log_dir,
                 ctx_overrides={k: int(v) for k, v in overrides.items()}, gpu_name=name,
-                ram_gb=ram, disk_gb=disk, arch=arch)
+                ram_gb=ram, disk_gb=disk, arch=arch, monitor=True)
     server = hub.make_server(h, key, "127.0.0.1", a.port)
 
     def stop(*_):
