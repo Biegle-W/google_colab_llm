@@ -1,6 +1,6 @@
 # Colab engine matrix for the target models
 
-Research synthesis for Google AI Pro / Colab Pro single-GPU runtimes (L4 ≈ 24 GB,
+Research synthesis for Google AI Pro / Colab Pro single-GPU runtimes (T4 = 15 GiB, L4 ≈ 24 GB,
 A100 ≈ 40/80 GB, G4 = RTX PRO 6000 Blackwell, 96 GB). Sources: **official** Strata / Project Maya / Sparsa /
 TensorFold / Unsloth / vLLM / SGLang / ComfyUI docs, plus Colab forum reports
 (Qiita Strata+L4, note.com Strata+A100) and the workstation
@@ -14,6 +14,7 @@ engine and serves only that model. Settings: `settings/settings_<engine>.json`.
 
 | Model | Best on Colab (researched) | Also OK | Avoid on single Colab GPU |
 |---|---|---|---|
+| **Qwen2.5-3B-Instruct** | [Transformers FP16 on T4](../notebooks/t4/transformers/qwen2.5-3b-instruct-fp16.ipynb) with 16K context and client-side tool execution | Google gateway with Mac dsh | Image and video requests |
 | **Qwen3.8-27B** | **vLLM W4A16/FP8** or **SGLang W4A16** or **TensorFold EXL3+DFlash2**; on G4 also **HyperQwen** / **NInfer** | llama.cpp Q4 | HyperQwen speculation on A100 (sm80 fault) |
 | **Qwen3.8-Flash-Next** | **Strata** (ISTA / Gyro / Swift) | llama.cpp Unsloth GGUF | Official vLLM/SGLang (multi-GPU) |
 | **Qwen4-35B-A3B** | G4: **NInfer** NVFP4 + DFlash2 or **Basalt** NVFP4 + DFlash2; L4: **Strata** Balanced + MTP; A100 80 GB: llama.cpp Q8_0 + MTP (measured 69 tok/s) vs **Strata** Ultra + MTP | llama.cpp Q8_0 / Q4_K_M | vLLM / SGLang (no pip release with Qwen4 yet) |

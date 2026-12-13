@@ -4,6 +4,12 @@
 type it names, and Run all. It installs only that engine, serves only that model (one authenticated
 OpenAI-compatible API), and keeps the weights and engine builds on Google Drive.
 
+### T4 (15 GiB) — `t4/`
+
+| Engine | Model notebook |
+|---|---|
+| **Transformers** (`transformers/`) | [`qwen2.5-3b-instruct-fp16`](t4/transformers/qwen2.5-3b-instruct-fp16.ipynb) |
+
 ### L4 (RTX 4070 Ti class, 24 GB) — `l4-rtx4070ti/`
 
 | Engine | Model notebook |

@@ -1,4 +1,13 @@
 {
+  "transformers": {
+    "repo": "huggingface/transformers",
+    "source": "pypi",
+    "track": "none",
+    "version": "4.57.3",
+    "label": "4.57.3 (fallback)",
+    "tested": null,
+    "updated": "2026-12-12"
+  },
   "llama": {
     "repo": "ggml-org/llama.cpp",
     "source": "git",

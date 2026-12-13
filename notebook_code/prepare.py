@@ -51,6 +51,8 @@ def build_engine(engine, target, builds_dir, refresh=False, run=install.sh, log=
         raise Skipped(f"{engine} is compiled from source and this runtime has {threads} CPU threads; the GPU "
                       f"notebook builds it in a few minutes and caches it on Drive (force_compile to build here)")
     kw = dict(refresh=refresh, run=run, log=log)
+    if engine == "transformers":
+        return install.ensure_transformers(builds_dir, install_now=False, **kw)
     if engine == "llama":
         return install.ensure_llama(builds_dir, arch, rebuild=refresh, run=run, log=log, check=False)
     if engine == "vllm":

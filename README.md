@@ -1,13 +1,14 @@
 # Google Colab LLM + diffusion notebooks
 
-Notebooks for running **LLM and text-to-image** tooling on Colab GPUs (including **Google AI Pro / Colab Pro** L4 (RTX 4070 Ti class), A100, and G4 (RTX PRO 6000) runtimes). Models download once to **Google Drive**, then restore into later sessions. Set Runtime → Change runtime type to the hardware named for the notebook, then Run all.
+Notebooks for running **LLM and text-to-image** tooling on Colab GPUs (including T4 and **Google AI Pro / Colab Pro** L4 (RTX 4070 Ti class), A100, and G4 (RTX PRO 6000) runtimes). Models download once to **Google Drive**, then restore into later sessions. Set Runtime → Change runtime type to the hardware named for the notebook, then Run all.
 
-Notebooks are sorted **runtime → engine → model**: `notebooks/<runtime>/<engine>/<model>.ipynb` (`l4-rtx4070ti/`, `a100/`, `g4-rtx-pro6000/`), for the
-three GPU runtimes **L4** (RTX 4070 Ti class), **A100 80 GB** and **G4** (RTX PRO 6000 Blackwell). Open the one for your runtime and model and Run all: it
+Notebooks are sorted **runtime → engine → model**: `notebooks/<runtime>/<engine>/<model>.ipynb` (`t4/`, `l4-rtx4070ti/`, `a100/`, `g4-rtx-pro6000/`), for the
+four GPU runtimes **T4**, **L4** (RTX 4070 Ti class), **A100 80 GB** and **G4** (RTX PRO 6000 Blackwell). Open the one for your runtime and model and Run all: it
 installs only that engine and serves only that model through one authenticated OpenAI-compatible API.
 
 | Folder | What's in it |
 |---|---|
+| [T4 tool-calling notebook](notebooks/t4/transformers/qwen2.5-3b-instruct-fp16.ipynb) | Qwen2.5-3B-Instruct FP16 via Transformers, 16K context, Google gateway and Mac dsh |
 | [`notebooks/l4-rtx4070ti/`](notebooks/l4-rtx4070ti/) | L4 (RTX 4070 Ti class, 24 GB): one folder per engine, one notebook per model |
 | [`notebooks/a100/`](notebooks/a100/) | A100 80 GB (High-RAM) |
 | [`notebooks/g4-rtx-pro6000/`](notebooks/g4-rtx-pro6000/) | G4 (RTX PRO 6000 Blackwell, 96 GB), including the G4-only engines (NInfer, Basalt, Strata NVFP4) |
@@ -30,7 +31,7 @@ sessions and one on the user's computer), so **read this whole section before to
 ### The user's rules (standing, do not relax)
 
 1. **Runtimes:** G4 (RTX PRO 6000 Blackwell, 96 GB) first, then **A100 80 GB only** (never the 40 GB A100), L4 last.
-   Never H100 or T4. On an L4, run the L4 notebooks (`notebooks/l4-rtx4070ti/`), never the G4 test plan. After
+   Never H100. Use T4 only when the user explicitly requests it. On an L4, run the L4 notebooks (`notebooks/l4-rtx4070ti/`), never the G4 test plan. After
    connecting, check `!nvidia-smi --query-gpu=name,memory.total --format=csv`: an A100 under ~80 GB must be
    disconnected and deleted at once (Runtime → Disconnect and delete runtime).
 2. **No retry loops.** One request per GPU type when the user says go. If refused, stop and tell the user. Repeated
@@ -240,6 +241,15 @@ Use `--runtime runtimes/...` if multiple runtimes are active. For a single reque
 `uv run tools/colab_dsh.py --profile headless -- "Reply with the word orchid."`
 Use `--dsh /path/to/dsh` if needed. The launcher picks an available port and allows two concurrent requests
 by default. Use `--workers 1` to reduce kernel memory use.
+
+### T4 tool calling
+
+[Open Qwen2.5-3B-Instruct in Colab](https://colab.research.google.com/github/Biegle-W/google_colab_llm/blob/main/notebooks/t4/transformers/qwen2.5-3b-instruct-fp16.ipynb).
+Select T4 and run through cell 6. The notebook downloads about 6.2 GB of weights and uses the installed
+Transformers package when compatible. It caches a pinned fallback if needed. On your Mac, run
+`uv run tools/colab_dsh.py --validate` or open `Colab dsh.command` for normal use.
+The worker serves text chat with automatic tool selection. It streams plain chat and buffers turns with
+tools until it can parse the calls. The client controls tool execution and permissions.
 
 ### Optional validation and recovery
 
@@ -648,3 +658,25 @@ Newest last. Every session adds a dated entry when it finishes something.
   Ran the installed Mac dsh through the local gateway and hub with relay subprocesses and a mock engine.
   Verified discovery, streaming, chat, one real file read and exact follow-up, cancellation and owned unload.
   No Colab runtime was started. Live Google session cleanup and GPU memory recovery remain unverified.
+- 2026-12-12 (Mac, user-requested T4 exception): Verified a standard Tesla T4 with 15,360 MiB.
+  A progress log read timed out during weight download, before the harness started. The temporary controller
+  deleted the runtime and confirmed zero assignments 54 seconds after requesting it. Colab MCP independently
+  confirmed zero runtimes. Updated the temporary controller and tested recovery from a missed log read locally.
+- 2026-12-12 (Mac, approved second standard T4): Ran the managed Google gateway with the installed Mac dsh
+  and a temporary Qwen3-4B-Instruct-2507 FP16 Transformers adapter. Discovery, streaming and regular chat
+  passed. Both chat probes generated 128 tokens. The harness request had 6,013 input tokens and 23 tools.
+  The model generated 56 tokens, but the adapter recognized no structured read call. No tool result reached
+  a follow-up request. Raw responses were not retained, so the cause is unresolved. The validator stopped
+  before cancellation. Cold-run cleanup completed, with zero sessions and zero runtimes confirmed after
+  144 seconds. Both attempts together took about 198 seconds from requests through cleanup.
+- 2026-12-12 (Mac, requested tool-use test on standard T4): Qwen2.5-3B-Instruct FP16 passed with a temporary
+  Transformers adapter, the Google gateway and installed dsh. A direct function call used the correct argument
+  and returned the exact random code. With all 23 tools offered, dsh selected read once, read the temporary
+  fixture and returned the exact contents in 7.6 seconds. No reduced tool list was needed. Streaming and
+  non-streaming chat passed. Cold first content took 40.24 s including loading, then 23.28 tokens/s on the
+  112-token streaming probe. The worker detected cancellation. Free VRAM returned to 14,913 MiB after unload.
+  Zero sessions and zero assignments remained after 154 seconds. This was a smoke test outside the catalog.
+- 2026-12-12 (Mac): Added the requested T4 tool-calling model to the catalog, CPU preparation path and
+  generated notebook index. Verified the packaged worker locally with a tiny CPU model, then tested the
+  installed Mac dsh with the actual tokenizer and simulated output. The earlier live T4 run used a temporary
+  adapter. The packaged notebook still needs its own GPU benchmark.

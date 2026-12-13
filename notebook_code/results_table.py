@@ -13,7 +13,7 @@ U_START, U_END = "<!-- UNTESTED:START -->", "<!-- UNTESTED:END -->"
 E_START, E_END = "<!-- ENGINES:START -->", "<!-- ENGINES:END -->"
 VERSIONS = os.path.join(ROOT, "notebook_code", "engine_versions.json")
 START, END = "<!-- RESULTS:START -->", "<!-- RESULTS:END -->"
-RUNTIMES = (("l4", "L4 (RTX 4070 Ti class, 24 GB)"), ("a100", "A100 80 GB (High-RAM)"),
+RUNTIMES = (("t4", "T4 (15 GiB)"), ("l4", "L4 (RTX 4070 Ti class, 24 GB)"), ("a100", "A100 80 GB (High-RAM)"),
             ("g4", "G4 (RTX PRO 6000 Blackwell, 96 GB)"))
 
 

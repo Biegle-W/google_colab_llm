@@ -29,10 +29,10 @@ def detect(run=subprocess.run):
                 capture_output=True, text=True)
     except OSError as e:
         raise RuntimeError(
-            "No NVIDIA GPU found. Runtime -> Change runtime type -> choose an L4, A100 or G4 GPU."
+            "No NVIDIA GPU found. Runtime -> Change runtime type -> choose a T4, L4, A100 or G4 GPU."
         ) from e
     if r.returncode or not r.stdout.strip():
-        raise RuntimeError("No NVIDIA GPU found. Runtime -> Change runtime type -> choose an L4, A100 or G4 GPU.")
+        raise RuntimeError("No NVIDIA GPU found. Runtime -> Change runtime type -> choose a T4, L4, A100 or G4 GPU.")
     return parse_smi(r.stdout)
 
 

@@ -3,9 +3,9 @@ import json
 from pathlib import Path
 
 BACKENDS = ("llama", "vllm", "sglang", "diffusers", "strata", "maya", "tensorfold", "comfyui", "sparsa",
-            "hyperqwen", "ninfer", "basalt", "strata_nvfp4", "tela")
+            "hyperqwen", "ninfer", "basalt", "strata_nvfp4", "tela", "transformers")
 CHAT_BACKENDS = ("llama", "vllm", "sglang", "strata", "maya", "tensorfold", "sparsa", "hyperqwen", "ninfer",
-                 "basalt", "strata_nvfp4")
+                 "basalt", "strata_nvfp4", "transformers")
 IMAGE_BACKENDS = ("diffusers", "comfyui", "tela")
 REQUIRED = ("id", "name", "backend", "repo", "files", "size_gb", "contexts")
 DEFAULT_PATH = Path(__file__).with_name("catalog.json")

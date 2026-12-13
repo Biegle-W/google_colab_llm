@@ -17,6 +17,7 @@ PORTS = {
     "llama": 30080, "vllm": 30010, "sglang": 30020, "diffusers": 30090,
     "strata": 30050, "maya": 30060, "tensorfold": 30070, "comfyui": 30095, "tela": 30097,
     "sparsa": 30065, "hyperqwen": 30030, "ninfer": 30040, "basalt": 30045, "strata_nvfp4": 30055,
+    "transformers": 30085,
 }
 READY_TIMEOUT = 1800
 COPY_SECONDS_PER_GB = 20    # Drive read at ~100-130 MB/s, twice (Maya's import checks sha256, then copies)
@@ -42,7 +43,7 @@ def start_copy_seconds(entry):
         return extra + int(float(entry.get("size_gb", 0)) * COPY_SECONDS_PER_GB)
     return extra
 CHAT_BACKENDS = ("llama", "vllm", "sglang", "strata", "maya", "tensorfold", "sparsa", "hyperqwen", "ninfer",
-                 "basalt", "strata_nvfp4")
+                 "basalt", "strata_nvfp4", "transformers")
 IMAGE_BACKENDS = ("diffusers", "comfyui", "tela")
 # Engines that advertise their own model names; readiness = OpenAI /v1/models answers.
 ALIAS_READY_BACKENDS = ("strata", "maya", "sparsa", "strata_nvfp4")
@@ -372,6 +373,10 @@ def _walk_names(root):
 
 
 def command(entry, model_path, ctx, bins, port=None):
+    if entry["backend"] == "transformers":
+        return [bins.get("python") or sys.executable, "-m", "notebook_code.transformers_server",
+                "--model", str(model_path), "--id", entry["id"], "--ctx", str(ctx),
+                "--port", str(port or PORTS["transformers"])]
     if entry["backend"] == "llama":
         return llama_command(entry, model_path, ctx, bins["llama"], port)
     if entry["backend"] == "diffusers":

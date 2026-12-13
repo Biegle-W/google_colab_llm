@@ -6,10 +6,11 @@ plus official Strata / Project Maya / TensorFold / Sparsa / ComfyUI docs and Col
 from . import catalog
 
 ENGINES = ("llama", "vllm", "sglang", "diffusers", "strata", "maya", "tensorfold", "comfyui", "tela", "sparsa",
-           "hyperqwen", "ninfer", "basalt", "strata_nvfp4")
+           "hyperqwen", "ninfer", "basalt", "strata_nvfp4", "transformers")
 
 # Preferred catalog ids per engine × GPU band (best-first).
 _ENGINE_PREFETCH = {
+    "transformers": {"t4": ["qwen2.5-3b-instruct-fp16"], "l4": [], "a100_40": [], "a100_80": [], "g4": []},
     "llama": {
         "t4": [],
         "l4": ["inkling-2-mini-iq4", "qwen4-35b-a3b-q4"],
@@ -114,6 +115,8 @@ _ENGINE_PREFETCH = {
 }
 
 _ENGINE_NOTES = {
+    "transformers": {b: ["FP16 chat and tool calls with a 16K context. Tested with Mac dsh on T4."]
+                     for b in ("t4", "l4", "a100_40", "a100_80", "g4")},
     "llama": {
         "t4": [
             "T4: llama.cpp chat targets need L4+ (AI Pro / Colab Pro).",
@@ -253,6 +256,10 @@ _ENGINE_NOTES = {
 }
 
 ENGINE_META = {
+    "transformers": {
+        "title": "Transformers", "kind": "chat",
+        "summary": "Qwen2.5-3B-Instruct FP16 for T4 chat and dsh tool calls",
+    },
     "llama": {
         "title": "llama.cpp",
         "kind": "chat",
@@ -326,9 +333,11 @@ ENGINE_META = {
 }
 INDEX_NOTEBOOK = "notebooks/llm_hub_colab.ipynb"
 
-# The three GPU runtimes the notebooks target: folder name -> recommendation band, label, and the hardware the
+# The GPU runtimes the notebooks target: folder name -> recommendation band, label, and the hardware the
 # hub measured on each (GB, as the hub reports them), which every planned model must fit.
 RUNTIMES = {
+    "t4": {"band": "t4", "folder": "t4", "label": "T4 (15 GiB)", "vram_gb": 16.1,
+           "ram_gb": 12.5, "disk_gb": 225, "arch": 75, "engines": ("transformers",)},
     "l4": {"band": "l4", "folder": "l4-rtx4070ti", "label": "L4 (RTX 4070 Ti class, 24 GB)", "vram_gb": 24.2, "ram_gb": 55.5, "disk_gb": 252, "arch": 89},
     # A100 disk: the High-RAM A100's NVMe /mnt/local-scratch (351 GB free, measured), where the hub puts models.
     "a100": {"band": "a100_80", "folder": "a100", "label": "A100 80 GB (High-RAM)", "vram_gb": 85.0, "ram_gb": 167, "disk_gb": 351,
@@ -345,7 +354,7 @@ def model_notebook(runtime, engine, model_id):
 
 def notebook_plan():
     """(runtime, engine, model id) for every notebook: the recommended models of each engine per runtime."""
-    return [(rt, eng, mid) for rt, r in RUNTIMES.items() for eng in ENGINES
+    return [(rt, eng, mid) for rt, r in RUNTIMES.items() for eng in r.get("engines", ENGINES)
             for mid in _ENGINE_PREFETCH[eng][r["band"]]]
 
 

@@ -50,7 +50,7 @@ def parse(argv=None):
     s.add_argument("--hf-token-env", default="HF_TOKEN")
     r = sub.add_parser("prepare", help="download a model and build its engine on Drive for a GPU runtime, "
                                          "from any runtime (no GPU needed)")
-    r.add_argument("--target", required=True, help="GPU runtime to prepare for: l4, a100 or g4")
+    r.add_argument("--target", required=True, help="GPU runtime to prepare for: t4, l4, a100 or g4")
     r.add_argument("--engine", default=None, help="engine to build (single-model mode)")
     r.add_argument("--models", default=None,
                    help="batch mode: comma-separated model ids, or recommended-chat / recommended-image / "

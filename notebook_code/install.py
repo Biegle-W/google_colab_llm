@@ -193,6 +193,25 @@ def ensure_diffusers(builds_dir, refresh=False, run=sh, log=print, install_now=T
     return run(f"{pip} show diffusers").split("Version:")[-1].split()[0]
 
 
+def ensure_transformers(builds_dir, refresh=False, install_now=True, run=sh, log=print):
+    """Prefer the working Colab stack. Cache a fallback without replacing CUDA PyTorch."""
+    check = (f'{sys.executable} -c "from transformers import Qwen2ForCausalLM, '
+             'TextIteratorStreamer, AutoTokenizer; import transformers; print(transformers.__version__)"')
+    if install_now and not refresh:
+        try:
+            return run(check).strip()
+        except InstallError:
+            log("Installing Transformers from the fallback wheel cache.")
+    version = pin("transformers")
+    wheels = os.path.join(builds_dir, f"transformers_{version}_py{sys.version_info.major}{sys.version_info.minor}")
+    spec = f"transformers=={version} safetensors"
+    _cache_wheels(wheels, spec, refresh, run, log)
+    if not install_now:
+        return wheels
+    run(f"{sys.executable} -m pip install -q --no-index --find-links {wheels} {spec}")
+    return run(check).strip()
+
+
 def ensure_hub_deps(builds_dir, refresh=False, run=sh, log=print):
     """Small always-on deps (huggingface_hub) from Drive wheels — used before model prefetch."""
     wheels = os.path.join(builds_dir, f"hub_deps_py{sys.version_info.major}{sys.version_info.minor}")

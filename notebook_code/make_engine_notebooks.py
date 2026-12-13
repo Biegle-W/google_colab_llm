@@ -108,6 +108,12 @@ SIBLING_NOTEBOOKS = "other runtimes, engines and models: `notebooks/README.md`"
 
 
 def _model_table(engine):
+    if engine == "transformers":
+        return [
+            "**Qwen2.5-3B-Instruct FP16** uses about 6.2 GB of weights and a 16,384-token context.",
+            "Use the Google gateway for Mac dsh. Cell 7b checks a real read tool call and its follow-up.",
+            "The model requests tools. Your client decides whether to run them.",
+        ]
     if engine == "llama":
         return [
             "| Catalog id | Notes |",
@@ -503,6 +509,8 @@ def build_notebook(engine: str, runtime: str | None = None, model: str | None = 
             f'elif ENGINE == "ninfer":',
             "    NINFER_BIN = install.ensure_ninfer(BUILDS, G[\"arch\"], refresh=REFRESH_WHEELS)",
             "    print(\"ninfer-serve:\", NINFER_BIN)",
+            'elif ENGINE == "transformers":',
+            '    print("Transformers", install.ensure_transformers(BUILDS, refresh=REFRESH_WHEELS))',
             f'elif ENGINE == "basalt":',
             "    BASALT_ROOT = install.ensure_basalt(BUILDS, G[\"arch\"], refresh=REFRESH_WHEELS)",
             "    print(\"basalt:\", BASALT_ROOT)",
@@ -1357,7 +1365,7 @@ def build_index() -> dict:
             "",
             "# Colab notebooks: runtime → engine → model",
             "",
-            "`notebooks/<runtime>/<engine>/<model>.ipynb`. Pick the runtime you have (L4 = RTX 4070 Ti class, A100 80 GB, G4 = RTX PRO 6000), then "
+            "`notebooks/<runtime>/<engine>/<model>.ipynb`. Pick the runtime you have (T4, L4 = RTX 4070 Ti class, A100 80 GB, G4 = RTX PRO 6000), then "
             "the engine, then the model. Each notebook installs only its engine, serves only its model through "
             "one authenticated OpenAI-compatible API, and keeps weights and builds on "
             "`MyDrive/colab_model_server/`.",

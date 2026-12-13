@@ -1,5 +1,31 @@
 [
   {
+    "id": "qwen2.5-3b-instruct-fp16",
+    "name": "Qwen2.5-3B-Instruct FP16",
+    "backend": "transformers",
+    "repo": "Qwen/Qwen2.5-3B-Instruct",
+    "released": "2024-09-19",
+    "files": [
+      "config.json",
+      "generation_config.json",
+      "tokenizer.json",
+      "tokenizer_config.json",
+      "vocab.json",
+      "merges.txt",
+      "model.safetensors.index.json",
+      "model-00001-of-00002.safetensors",
+      "model-00002-of-00002.safetensors"
+    ],
+    "size_gb": 6.19,
+    "contexts": [
+      [
+        12,
+        16384
+      ]
+    ],
+    "quant": "FP16"
+  },
+  {
     "id": "qwen3.8-27b-q4",
     "name": "Qwen3.8-27B UD-Q4_K_M (llama.cpp)",
     "backend": "llama",

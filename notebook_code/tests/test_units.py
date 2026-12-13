@@ -52,7 +52,7 @@ class Catalog(unittest.TestCase):
         with self.assertRaises(catalog.CatalogError):
             catalog.context_for(e, 24.2)
         t4 = catalog.visible(catalog.load(), 16.1)                            # T4: image models fit; hub LLMs mostly do not
-        self.assertTrue(all(e["backend"] in catalog.IMAGE_BACKENDS for e in t4))
+        self.assertEqual([e["id"] for e in catalog.chat_entries(t4)], ["qwen2.5-3b-instruct-fp16"])
         self.assertIn("sd15", {e["id"] for e in t4})
         self.assertFalse(any(e["backend"] in ("llama", "vllm") for e in t4))
         self.assertTrue(any(e["id"] == "ornith-1.5-122b-q4" for e in catalog.visible(catalog.load(), 102.6)))
@@ -780,11 +780,13 @@ class DetachingEngines(unittest.TestCase):
 
 
 class OnlyRecentModels(unittest.TestCase):
-    def test_no_language_model_released_before_june_2026(self):
+    def test_recent_chat_models_except_approved_t4_pick(self):
         from notebook_code import recommend
         by = catalog.by_id(catalog.load())
         for rt, eng, mid in recommend.notebook_plan():
             e = by[mid]
+            if (rt, eng, mid) == ("t4", "transformers", "qwen2.5-3b-instruct-fp16"):
+                continue
             if catalog.kind_for(e) == "chat":
                 self.assertGreaterEqual(e.get("released", ""), "2026-06-01", f"{rt}/{eng}/{mid}")
 
@@ -1228,7 +1230,7 @@ class RuntimeEngineModelLayout(unittest.TestCase):
                          [("g4", "ninfer", "ninfer-qwen4-35b-a3b"),                 # Flash-Next (175 tok/s, ahead
                           ("g4", "ninfer", "ninfer-qwen3.8-flash-next")])           # of Basalt's 145)
         self.assertIn(("l4", "comfyui", "minimax-h3-l4-comfy"), plan)
-        self.assertEqual({rt for rt, _, _ in plan}, {"l4", "a100", "g4"})       # only the three GPU runtimes
+        self.assertEqual({rt for rt, _, _ in plan}, {"t4", "l4", "a100", "g4"})
         self.assertIn(("a100", "maya", "deepseek-maya-xs"), plan)             # 282 GB: on the A100's 351 GB NVMe scratch
         self.assertNotIn(("g4", "maya", "deepseek-maya-xs"), plan)            # G4 disk ~240 GB
         on_disk = {os.path.relpath(p, root) for rt in recommend.RUNTIMES

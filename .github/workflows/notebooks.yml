@@ -15,4 +15,4 @@ jobs:
       - name: Check staged content and embedded notebook code for private data
         run: python tools/check_privacy.py
       - name: Unit tests
-        run: python -m unittest notebook_code.tests.test_units notebook_code.tests.test_gateway notebook_code.tests.test_phases
+        run: python -m unittest notebook_code.tests.test_units notebook_code.tests.test_gateway notebook_code.tests.test_phases notebook_code.tests.test_transformers
