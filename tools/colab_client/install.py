@@ -72,6 +72,8 @@ def ensure_llama(builds_dir, arch, ref=LLAMA_PIN, rebuild=False, run=sh, log=pri
 
     check=False builds for `arch` without running the binary, for a CPU runtime preparing a GPU's build:
     nvcc does not need the GPU, only the CUDA toolkit."""
+    if ref != LLAMA_PIN and src == SRC and ref not in (None, "", "latest"):
+        src = f"{SRC}-{ref[:10]}"
     os.environ["PATH"] += ":/usr/local/cuda/bin"
     cuda = gpu.nvcc_version(subprocess.run("nvcc --version", shell=True, capture_output=True, text=True).stdout)
     if cuda is None:
