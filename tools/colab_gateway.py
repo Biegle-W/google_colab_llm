@@ -25,8 +25,8 @@ import uuid
 from urllib.parse import urlsplit
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from notebook_code.reliability import Admission, Busy, ClientWatch
-from notebook_code.privacy import clean
+from tools.colab_client.reliability import Admission, Busy, ClientWatch
+from tools.colab_client.privacy import clean
 
 MCP = "https://colaboratory.googleapis.com/mcp"
 MAX_BODY = 8 * 1024 * 1024

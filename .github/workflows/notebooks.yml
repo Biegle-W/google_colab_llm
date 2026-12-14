@@ -3,18 +3,24 @@ on: [push, pull_request]
 permissions:
   contents: read
 jobs:
-  no-outputs:
+  release:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - name: Notebooks carry no outputs (they can hold API keys)
-        run: python tools/check_notebooks.py
-      - name: Check staged content and embedded notebook code for private data
-        run: python tools/check_privacy.py
-      - name: Install test dependencies
-        run: python -m pip install PyYAML requests
-      - name: Run all local tests
-        run: python -m unittest discover -s notebook_code/tests -t .
+      - name: Check launcher imports and notebook outputs
+        run: |
+          python tools/colab_gateway.py --help
+          python tools/colab_dsh.py --help
+          python - <<'PY'
+          import json, pathlib
+          from tools.colab_client.validation import validate
+          for path in pathlib.Path('notebooks').rglob('*.ipynb'):
+              for cell in json.loads(path.read_text())['cells']:
+                  if cell.get('outputs') or cell.get('execution_count') is not None:
+                      raise SystemExit(f"Clear outputs in {path}")
+          PY

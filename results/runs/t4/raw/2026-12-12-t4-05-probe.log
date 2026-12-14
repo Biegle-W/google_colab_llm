@@ -1,5 +1,0 @@
-Direct tool name and arguments PASS
-Direct exact followup True
-Start full dsh
-DSH counts [('tool_call', 1), ('tool_result', 1), ('final', 1)] nonce in result True
-Full dsh PASS seconds 7.6

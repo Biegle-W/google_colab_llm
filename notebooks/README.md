@@ -55,8 +55,4 @@ OpenAI-compatible API), and keeps the weights and engine builds on Google Drive.
   its engine for the GPU you will use, so the GPU notebook only restores them.
 - [`other/unsloth/`](other/unsloth/): official Unsloth Studio.
 
-Regenerate every notebook from the repo root (the hub code is packed into each one):
-
-```bash
-python3 -m notebook_code.make_engine_notebooks
-```
+[Engine notes](ENGINE_MATRIX.md) · [Setup and client instructions](../README.md)

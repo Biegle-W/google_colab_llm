@@ -1,5 +1,0 @@
-3.7 ASSIGNED {'accelerator': 'T4', 'shape': 'SHAPE_STANDARD', 'variant': 'VARIANT_GPU'}
-8.5 Tesla T4, 15360 MiB
-12.4 weights model-00003-of-00003.safetensors 99630640
-53.5 ERROR ReadTimeout [('api.py', 71), ('sessions.py', 651), ('sessions.py', 784), ('adapters.py', 742)]
-54.1 remaining assignments 0

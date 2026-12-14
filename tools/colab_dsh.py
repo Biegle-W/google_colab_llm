@@ -18,7 +18,7 @@ import sys
 import tempfile
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from notebook_code.dsh_web import write_patch
+from tools.colab_client.dsh_web import write_patch
 from tools.colab_gateway import Colab, dsh_gateway
 
 MAC_DSH = "/Applications/AI/DeepSeek Harness.app/Contents/Resources/runtime/cli/bin/dsh"
@@ -81,7 +81,7 @@ def main():
     try:
         with connection as (port, key):
             if args.validate:
-                from notebook_code.validation import validate
+                from tools.colab_client.validation import validate
                 print(json.dumps(validate(port, key, [args.dsh], args.model, owner=owner), indent=2))
                 return 0
             return launch(args, port, key)
