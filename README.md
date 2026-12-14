@@ -74,6 +74,10 @@ sessions and one on the user's computer), so **read this whole section before to
   Review any unplanned notebooks the generator reports before retiring them.
 - Engine versions are pinned in `notebook_code/engine_versions.json`; check and apply updates with
   `python3 tools/engine_updates.py` (`--apply` also regenerates the notebooks and README and runs the tests).
+- **Website trigger (user, 2026-12-14).** `.github/workflows/notify-website.yml` posts a comment on the draft
+  "Website watch" pull request (#9) whenever `results/results.csv` is pushed on any branch. The biegle.ca website
+  session is subscribed to that pull request and updates the NeoCloud page when the comment arrives. Do not remove the
+  workflow, and never merge or close that pull request.
 - The results tables below are generated from `results/results.csv` by `python3 -m notebook_code.results_table`:
   edit the CSV, not the tables between the `RESULTS` markers.
 - `python tools/check_notebooks.py` (also the `notebooks` GitHub Actions check) rejects notebooks with outputs.
@@ -690,3 +694,6 @@ Newest last. Every session adds a dated entry when it finishes something.
   archives. Restricted notebook contents to named runtime files and protected unrecognized notebooks during
   regeneration. Limited queue cleanup to owned hubs and local model caches. Removed obsolete patch and
   heartbeat scripts. CI and the engine updater now run the full local test suite. No GPU was requested.
+- 2026-12-14 (cloud, website session): added `.github/workflows/notify-website.yml` and the draft "Website watch"
+  pull request (#9). A push that changes `results/results.csv` comments there, which tells the website session to
+  sync biegle.ca. No token is needed.

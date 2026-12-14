@@ -1,0 +1,27 @@
+# Tells the biegle.ca website session that results were pushed (owner, December 14, 2026).
+# Each push that changes results/results.csv (any branch) posts a comment on the draft "Website watch" pull request (#9). The website
+# session is subscribed to it and updates the benchmark pages. No secret is needed.
+# Never merge or close that pull request.
+name: Notify biegle.ca
+on:
+  push:
+    paths: [results/results.csv]
+  workflow_dispatch:
+permissions:
+  pull-requests: write
+concurrency:
+  group: notify-website
+  cancel-in-progress: true
+jobs:
+  notify:
+    if: github.repository == 'Biegle-W/google_colab_llm'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Comment on the Website watch pull request
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BEFORE: ${{ github.event.before }}
+        run: |
+          gh api "repos/$GITHUB_REPOSITORY/issues/9/comments" \
+            -f body="Results pushed to $GITHUB_REF_NAME: ${BEFORE:0:8}...${GITHUB_SHA:0:8}. Website session: sync the benchmark pages."
