@@ -4,7 +4,8 @@ Run a chat, image or video model on a Colab GPU. Each notebook includes its serv
 
 [**Open the notebook selector in Colab**](https://colab.research.google.com/github/Biegle-W/google_colab_llm/blob/main/notebooks/llm_hub_colab.ipynb) · [Browse by GPU](notebooks/README.md) · [Engine notes](notebooks/ENGINE_MATRIX.md) · [Benchmarks](results/results.csv)
 
-Weights live under `MyDrive/colab_model_server/models/`. Each dedicated notebook shows its model folder.
+Under `MyDrive/colab_model_server/models/`, use `LLM/` for chat models and `Diffusion/` for image and video models.
+Each dedicated notebook shows its model folder.
 Engines using the same files share a folder. For older saves, move the contents of the old folder,
 including hidden completion records, into the displayed folder before launching. Keep distinct variants separate.
 
