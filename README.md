@@ -4,6 +4,10 @@ Run a chat, image or video model on a Colab GPU. Each notebook includes its serv
 
 [**Open the notebook selector in Colab**](https://colab.research.google.com/github/Biegle-W/google_colab_llm/blob/main/notebooks/llm_hub_colab.ipynb) · [Browse by GPU](notebooks/README.md) · [Engine notes](notebooks/ENGINE_MATRIX.md) · [Benchmarks](results/results.csv)
 
+Weights live under `MyDrive/colab_model_server/models/`. Each dedicated notebook shows its model folder.
+Engines using the same files share a folder. For older saves, move the contents of the old folder,
+including hidden completion records, into the displayed folder before launching. Keep distinct variants separate.
+
 ## Start a model
 
 1. Choose a notebook for your GPU and open it in Colab. For a small chat model with tool support, try [the T4 notebook](https://colab.research.google.com/github/Biegle-W/google_colab_llm/blob/main/notebooks/t4/transformers/qwen2.5-3b-instruct-fp16.ipynb).
