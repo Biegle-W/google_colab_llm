@@ -20,7 +20,7 @@ engine and serves only that model. Settings: `settings/settings_<engine>.json`.
 | **Qwen4-35B-A3B** | G4: **NInfer** NVFP4 + DFlash2 or **Basalt** NVFP4 + DFlash2; L4: **Strata** Balanced + MTP; A100 80 GB: llama.cpp Q8_0 + MTP (measured 69 tok/s) vs **Strata** Ultra + MTP | llama.cpp Q8_0 / Q4_K_M | vLLM / SGLang (no pip release with Qwen4 yet) |
 | **Qwen3.6-35B-A3B** | **Strata** (`--family qwen36`) or vLLM FP8 | llama.cpp Unsloth | — |
 | **GLM-5.3-Flash** | **Maya** (Maya-S24 / Maya-S / Maya-XS) | llama.cpp Unsloth GGUF (experimental) | Official vLLM/SGLang (TP4–8) |
-| **DeepSeek-V4.1-Flash-1214 Uncensored** | llama.cpp GSQ-RCO with local Engram mapping. [G4 IQ1_M](g4-rtx-pro6000/llama/deepseek-v4.1-flash-1214-iq1-m.ipynb) or [A100 80 GB IQ2_XXS](a100/llama/deepseek-v4.1-flash-1214-iq2-xxs.ipynb) | Experimental. Reserve 240 GB on G4 or 257 GB on A100. | Multi-GPU FP8 stacks |
+| **DeepSeek V4.1 Flash** | [1017 Maya-XS fallback](a100/maya/deepseek-maya-xs.ipynb) | A100 80 GB High-RAM, 291 GB free SSD. Wait for [1214 Maya](https://huggingface.co/peasantsmith/DeepSeek-V4.1-Flash-1214-Maya-GGUF) to finish uploading and confirm launcher support. | llama.cpp suspended, Strata support dropped |
 | **MiniMax-M3.1-Flash** | **Sparsa** (IQ2_XS-D3 / IQ2_KT) | — | stock llama.cpp / Diffusers |
 | **Nemotron-3.5-Bolt-74B** | **llama.cpp native IQ2** (workstation selected) | vLLM W4A16 experimental | — |
 | **Sage-A1.5 / Ornith-1.5** | llama.cpp Q4 / vLLM FP8 (Sage) | — | Ornith needs G4-class VRAM |
@@ -131,7 +131,7 @@ request can turn it on with `chat_template_kwargs: {"enable_thinking": true}`.
 
 ### Strata ([Niko1221/Strata](https://github.com/Niko1221/Strata))
 - Primary: **Qwen3.8-Flash-Next** (ISTA; also Gyro / Swift / Unsloth).
-- Also: **Qwen3.6-35B-A3B** (`--family qwen36`), DeepSeek (`--family deepseek41`).
+- Also: **Qwen3.6-35B-A3B** (`--family qwen36`).
 - Headless: `strata launch … --yes --no-tui`.
 
 ### Project Maya ([mw00/project-maya](https://github.com/mw00/project-maya))
@@ -159,7 +159,7 @@ request can turn it on with `chat_template_kwargs: {"enable_thinking": true}`.
 | `ninfer-qwen3.8-27b{,-nvfp4}`, `ninfer-qwen3.6-35b-a3b`, `ninfer-qwen3.8-flash-next` | **NInfer** | G4 only |
 | `flash-next-strata-*` / `gyro-*` / `swift-*` | **Strata** | Flash-Next variants |
 | `qwen36-strata-*` | **Strata** | Qwen3.6-35B-A3B |
-| `deepseek-v4.1-flash-1214-*` | **llama.cpp** | [AtomicChat GSQ-RCO](https://huggingface.co/AtomicChat/DeepSeek-V4.1-Flash-1214-Uncensored-GSQ-RCO-GGUF), seven shards, 8K context |
+| `deepseek-maya-xs` | **Maya** | 1017 v2, 32K context, A100 80 GB only |
 | `glm-maya-*` | **Maya** | GLM |
 | `nemotron-3.5-bolt-74b-iq2` | llama.cpp | Bolt (selected) |
 | `sage-a1.5-*`, `ornith-1.5-*` | llama / vLLM | Promoted dense MoEs |
