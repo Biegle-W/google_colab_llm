@@ -20,14 +20,14 @@ engine and serves only that model. Settings: `settings/settings_<engine>.json`.
 | **Qwen4-35B-A3B** | G4: **NInfer** NVFP4 + DFlash2 or **Basalt** NVFP4 + DFlash2; L4: **Strata** Balanced + MTP; A100 80 GB: llama.cpp Q8_0 + MTP (measured 69 tok/s) vs **Strata** Ultra + MTP | llama.cpp Q8_0 / Q4_K_M | vLLM / SGLang (no pip release with Qwen4 yet) |
 | **Qwen3.6-35B-A3B** | **Strata** (`--family qwen36`) or vLLM FP8 | llama.cpp Unsloth | — |
 | **GLM-5.3-Flash** | **Maya** (Maya-S24 / Maya-S / Maya-XS) | llama.cpp Unsloth GGUF (experimental) | Official vLLM/SGLang (TP4–8) |
-| **DeepSeek V4.1 Flash** | [G4 1214 IQ1_M](g4-rtx-pro6000/maya/deepseek-v4.1-flash-1214-maya-iq1-m.ipynb), [A100 1214 IQ2_XXS](a100/maya/deepseek-v4.1-flash-1214-maya-iq2-xxs.ipynb), [A100 1017 IQ1_M](a100/maya/deepseek-v4.1-flash-1017-maya-iq1-m.ipynb) | Indexed Drive GGUFs only. GPU runs pending. | llama.cpp suspended, Strata support dropped |
+| **DeepSeek V4.1 Flash** | [G4 1214 IQ1_M](g4-rtx-pro6000/maya/deepseek-v4.1-flash-1214-maya-iq1-m.ipynb), [A100 1214 IQ2_XXS](a100/maya/deepseek-v4.1-flash-1214-maya-iq2-xxs.ipynb), [A100 1214 IQ1_M](a100/maya/deepseek-v4.1-flash-1214-maya-iq1-m.ipynb) | Indexed Drive GGUFs only. GPU runs pending. | llama.cpp suspended, Strata support dropped |
 | **Inkling 2 Small** | [G4 Maya IQ2_XXS-mix](g4-rtx-pro6000/maya/inkling-2-small-iq2-xxs-mix.ipynb) | Experimental, 16K | — |
 | **MiniMax-M3.1-Flash** | [G4 Maya-S](g4-rtx-pro6000/maya/minimax-m3.1-flash-maya-s.ipynb) | Sparsa (experimental) | stock llama.cpp / Diffusers |
 | **GLM-5.3 744B** | [G4 Maya-XS](g4-rtx-pro6000/maya/glm-5.3-maya-xs.ipynb) | Experimental, 16K | — |
 | **Nemotron-3.5-Bolt-74B** | **llama.cpp native IQ2** (workstation selected) | vLLM W4A16 experimental | — |
 | **Sage-A1.5 / Ornith-1.5** | llama.cpp Q4 / vLLM FP8 (Sage) | — | Ornith needs G4-class VRAM |
 | **Qwen-Image-2.1** | **ComfyUI**: Turbo INT8 + INT8 encoder (L4); Turbo / base BF16 (A100, G4) | Diffusers NF4 / BF16 | — |
-| **FLUX.3 Klein / Wan 2.2** | **ComfyUI** | — | Diffusers hub (not catalogued) |
+| **FLUX.3 Klein** | **ComfyUI** | — | Diffusers hub (not catalogued) |
 | **MiniMax-H3** | **ComfyUI** (`/v1/videos/generations`): pruned INT8 (L4), INT8 + INT8 encoder (A100), INT8 + NVFP4 encoder (G4); Turbo 8-step LoRA | **Tela** on the same files (L4 / G4 only), to be measured against ComfyUI | Diffusers (no H3 pipeline); Tela on the A100 (no sm_80 kernels) |
 
 ### Qwen4-35B-A3B: community results (lcz.me forum roundup, 2026-12-04..06)
@@ -51,7 +51,7 @@ A roundup of 38+ user posts (numbers not strictly comparable: quant, context, MT
 - OpenAI API: `http://127.0.0.1:<port>/v1`.
 
 ### ComfyUI ([Comfy-Org/ComfyUI](https://github.com/Comfy-Org/ComfyUI))
-- Workstation workflows: Qwen-Image-2.1 Turbo, FLUX.3 Klein, Wan 2.2, LTX-2.3 (UI JSON under `workflows/`).
+- Workstation workflows: Qwen-Image-2.1 Turbo, FLUX.3 Klein, LTX-2.3 (UI JSON under `workflows/`).
 - Colab path: stock ComfyUI + OpenAI wrapper (`comfyui_server`) using `*.api.json` loader graphs.
 - Custom `NvidiaResident*` nodes stay optional (workstation dual-GPU); Colab uses stock loaders.
 
@@ -137,7 +137,7 @@ request can turn it on with `chat_template_kwargs: {"enable_thinking": true}`.
 - Headless: `strata launch … --yes --no-tui`.
 
 ### Project Maya ([mw00/project-maya](https://github.com/mw00/project-maya))
-- Primary: **GLM-5.3-Flash** + **DeepSeek-V4.1-Flash 1214 and 1017**.
+- Primary: **GLM-5.3-Flash** + **DeepSeek-V4.1-Flash 1214**.
 - Setup: `./setup.sh --model glm-maya-s24 --yes`.
 
 ### Unsloth / llama.cpp
@@ -155,7 +155,6 @@ request can turn it on with `chat_template_kwargs: {"enable_thinking": true}`.
 | `qwen-image-2.1-turbo-comfy` (L4), `qwen-image-2.1-turbo-bf16-comfy`, `qwen-image-2.1-bf16-comfy` (A100 / G4), `flux3-klein-comfy` | **ComfyUI** | API images |
 | `minimax-h3-l4-comfy`, `minimax-h3-comfy` (A100), `minimax-h3-g4-comfy` | **ComfyUI** | API video + audio |
 | `tela-minimax-h3-*` (L4 / G4) | **Tela** | MiniMax H3 video + audio and stills, same files as ComfyUI |
-| `wan22-5b-comfy` | **ComfyUI** | Video prefetch (UI workflow) |
 | `minimax-m3.1-flash-iq2-*` | **Sparsa** | MiniMax-M3.1-Flash |
 | `hyperqwen-qwen3.8-27b-{mtp,dflash2,batch}` | **HyperQwen** | Qwen3.8-27B single-user / batch |
 | `ninfer-qwen3.8-27b{,-nvfp4}`, `ninfer-qwen3.6-35b-a3b`, `ninfer-qwen3.8-flash-next` | **NInfer** | G4 only |
