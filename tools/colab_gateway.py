@@ -39,6 +39,46 @@ class GatewayError(Exception):
     """Safe to return to the local client."""
 
 
+def _parse_mcp_reply(response, tool, req_id=1):
+    raw = response.text.strip()
+    ctype = ""
+    headers = getattr(response, "headers", None)
+    if isinstance(headers, dict):
+        ctype = headers.get("Content-Type") or headers.get("content-type") or ""
+    if "text/event-stream" in ctype.lower() or raw.startswith(("data:", "event:")) or "\ndata:" in raw:
+        events = []
+        buf = []
+        for line in raw.replace("\r\n", "\n").splitlines():
+            if not line.strip():
+                if buf:
+                    events.append("\n".join(buf))
+                    buf = []
+                continue
+            if line.startswith("data:"):
+                part = line[5:]
+                if part.startswith(" "):
+                    part = part[1:]
+                buf.append(part)
+        if buf:
+            events.append("\n".join(buf))
+        parsed = []
+        for payload in events:
+            text = payload.strip()
+            if not text or text == "[DONE]":
+                continue
+            try:
+                obj = json.loads(text)
+            except ValueError:
+                continue
+            if isinstance(obj, dict):
+                parsed.append(obj)
+        for obj in parsed:
+            if obj.get("id") == req_id and ("result" in obj or "error" in obj):
+                return obj
+        raise GatewayError(f"Colab {tool} returned no matching JSON-RPC response in event stream.")
+    return response.json()
+
+
 class Colab:
     def __init__(self, project, runtime=None):
         from colab_cli.auth import get_credentials
@@ -59,7 +99,7 @@ class Colab:
                                   json={"jsonrpc": "2.0", "id": 1, "method": "tools/call",
                                         "params": {"name": tool, "arguments": args}},
                                   timeout=60, allow_redirects=False)
-        reply = response.json()
+        reply = _parse_mcp_reply(response, tool, req_id=1)
         result = reply.get("result", {})
         if response.ok and tool == "delete_session" and "result" in reply and not result.get("isError"):
             return
@@ -190,35 +230,57 @@ class Kernel:
         self.colab = colab
         self.session = None
         self.ws = None
+        self._closed = False
+        self._lock = threading.RLock()
 
     def close(self):
-        if self.ws:
+        with self._lock:
+            ws, self.ws = self.ws, None
+            session, self.session = self.session, None
+        if ws:
             with contextlib.suppress(Exception):
-                self.ws.close(timeout=1)
-            self.ws = None
-        if self.session:
+                ws.close(timeout=1)
+        if session:
             try:
-                self.colab.call("delete_session", name=self.session)
+                self.colab.call("delete_session", name=session)
             except Exception as e:
                 print("Could not confirm gateway session cleanup.", type(e).__name__, file=sys.stderr)
-            self.session = None
+
+    def shutdown(self):
+        with self._lock:
+            self._closed = True
+        self.close()
 
     def abort(self):
-        ws = self.ws
+        with self._lock:
+            ws = self.ws
         if ws is not None:
-            ws.abort()  # wake recv; request() owns session deletion
+            with contextlib.suppress(Exception):
+                ws.abort()  # wake recv; request() owns session deletion
+
+    def _check_open(self):
+        with self._lock:
+            if self._closed:
+                raise GatewayError("Gateway is shutting down.")
 
     def request(self, code):
         import requests
         import websocket
         try:
+            self._check_open()
             url, headers, runtime = self.colab.connection()
+            self._check_open()
             if self.session and not self.session.startswith(runtime + "/sessions/"):
                 self.close()
             if not self.session:
                 sid = "gateway-" + uuid.uuid4().hex
-                self.session = runtime + "/sessions/" + sid
+                session_name = runtime + "/sessions/" + sid
+                with self._lock:
+                    if self._closed:
+                        raise GatewayError("Gateway is shutting down.")
+                    self.session = session_name
                 self.colab.call("create_session", parent=runtime, sessionId=sid)
+                self._check_open()
                 r = requests.get(url + "/api/sessions", headers=headers, timeout=45,
                                  allow_redirects=False)
                 r.raise_for_status()
@@ -226,18 +288,28 @@ class Kernel:
             # Renew between requests. Never replay a partially delivered completion.
             if self.ws and (time.monotonic() - self.opened > 2700 or
                             time.monotonic() - self.last_used > 60):
-                self.ws.close(timeout=1)
+                with contextlib.suppress(Exception):
+                    self.ws.close(timeout=1)
                 self.ws = None
             endpoint = url.replace("https://", "wss://", 1) + "/api/kernels/" + self.kid
             if self.ws is None:
+                self._check_open()
                 sid = uuid.uuid4().hex
-                self.ws = websocket.create_connection(endpoint + "/channels?session_id=" + sid,
-                                                      header=headers, timeout=60, suppress_origin=True,
-                                                      redirect_limit=0)
-                if self.ws.status != 101:
-                    raise GatewayError(f"Handshake returned {self.ws.status}.")
-                self.ws.client_id = sid
-                self.ws.settimeout(120)
+                ws = websocket.create_connection(endpoint + "/channels?session_id=" + sid,
+                                                 header=headers, timeout=60, suppress_origin=True,
+                                                 redirect_limit=0)
+                if ws.status != 101:
+                    with contextlib.suppress(Exception):
+                        ws.close(timeout=1)
+                    raise GatewayError(f"Handshake returned {ws.status}.")
+                ws.client_id = sid
+                ws.settimeout(600)
+                with self._lock:
+                    if self._closed:
+                        with contextlib.suppress(Exception):
+                            ws.close(timeout=1)
+                        raise GatewayError("Gateway is shutting down.")
+                    self.ws = ws
                 self.opened = time.monotonic()
             self.watch.check()
             yield from frames(self.ws, code)
@@ -340,10 +412,14 @@ class Handler(BaseHTTPRequestHandler):
     do_GET = do_POST = handle_api
 
 
+class _GatewayServer(ThreadingHTTPServer):
+    daemon_threads = True
+
+
 @contextlib.contextmanager
 def gateway(colab, port, workers, key):
     """Own the loopback listener and dedicated kernels, never the runtime."""
-    with ThreadingHTTPServer(("127.0.0.1", port), Handler) as server:
+    with _GatewayServer(("127.0.0.1", port), Handler) as server:
         server.managed_dsh = key is None
         server.key = secrets.token_urlsafe(32) if server.managed_dsh else key
         server.admission = Admission(workers)
@@ -355,6 +431,9 @@ def gateway(colab, port, workers, key):
             yield server
         finally:
             for kernel in kernels:
+                if hasattr(kernel, "_lock") and hasattr(kernel, "_closed"):
+                    with kernel._lock:
+                        kernel._closed = True
                 kernel.close()
 
 
@@ -387,7 +466,7 @@ def main():
         for runtime in colab.call("list_runtimes").get("runtimes", []):
             print(runtime["name"], runtime["runtimeSpec"]["accelerator"])
         return
-    key = (args.key_file.read_text() if args.key_file else os.getenv("COLAB_LLM_API_KEY")
+    key = (args.key_file.read_text(encoding="utf-8-sig") if args.key_file else os.getenv("COLAB_LLM_API_KEY")
            or getpass.getpass("Notebook hub API key: ")).strip()
     if len(key) < 24:
         parser.error("Use the full notebook hub API key from access/api_key.txt.")

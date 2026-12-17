@@ -110,10 +110,8 @@ by their authors, not re-measured here.
 | DeepSeek-V4.1-Flash-1017 EXL3 2.7 bpw, Strata-DS fork | 2× RTX PRO 6000, Engram on NVMe | 80.8 tok/s with DSpark, 524K ctx | lcz.me topic 2452 |
 
 Not added to the catalog (not requested): the Qwen3.5-122B, gpt-oss-120b and GLM AJ-IQ2_XXS rows above.
-Candidates not yet integrated: **Basalt** (github.com/jesdga95/basalt; sm_120 + CUDA 13, which the G4 has;
-packs at huggingface.co/jesdga/Qwen3.8-Flash-Next-Basalt, default NVFP4-DQ6_K 131.7 GB, and a DeepSeek
-1017 repo) and NVIDIA **Flare** (github.com/NVIDIA/spark-local-inference; research prototype, no weights or
-install steps published, so not pursued).
+Candidates not yet integrated: NVIDIA **Flare** (github.com/NVIDIA/spark-local-inference; research prototype, no weights or
+install steps published, so not pursued). **Basalt** (github.com/jesdga95/basalt; sm_120 + CUDA 13) is integrated for G4.
 
 ### Measured on Colab (G4, 2026-11-07, via the Colab CLI)
 
@@ -160,7 +158,7 @@ request can turn it on with `chat_template_kwargs: {"enable_thinking": true}`.
 | `ninfer-qwen3.8-27b{,-nvfp4}`, `ninfer-qwen3.6-35b-a3b`, `ninfer-qwen3.8-flash-next` | **NInfer** | G4 only |
 | `flash-next-strata-*` / `gyro-*` / `swift-*` | **Strata** | Flash-Next variants |
 | `qwen36-strata-*` | **Strata** | Qwen3.6-35B-A3B |
-| `deepseek-v4.1-flash-*-maya-*` | **Maya** | `models/deepseek-v4.1-flash-<version>/<quant>/` holds the shards and `maya-ds4/`. Mount Drive before launch. |
+| `deepseek-v4.1-flash-*-maya-*` | **Maya** | `models/LLM/deepseek-v4.1-flash-<version>/<quant>/` holds the shards and `maya-ds4/`. Mount Drive before launch. |
 | `glm-maya-*` | **Maya** | GLM |
 | `nemotron-3.5-bolt-74b-iq2` | llama.cpp | Bolt (selected) |
 | `sage-a1.5-*`, `ornith-1.5-*` | llama / vLLM | Promoted dense MoEs |
