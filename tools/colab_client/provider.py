@@ -1,5 +1,6 @@
 """Settings for the local harness (dsh): a provider block for this hub, in the same shape the reference setup uses."""
 import json
+import shlex
 
 
 def _q(value):
@@ -7,8 +8,10 @@ def _q(value):
 
 
 def _chat_models(models):
-    """dsh only speaks chat completions; skip Diffusers / image catalog rows."""
-    return [m for m in models if m.get("kind", "chat") != "image" and m.get("backend") != "diffusers"]
+    """dsh only speaks chat completions; skip image and video catalog rows."""
+    return [m for m in models
+            if m.get("kind", "chat") not in ("image", "video")
+            and m.get("backend") != "diffusers"]
 
 
 def provider_dict(base_url, models, api_key_env="COLAB_LLM_API_KEY", max_tokens=4096):
@@ -23,8 +26,8 @@ def provider_dict(base_url, models, api_key_env="COLAB_LLM_API_KEY", max_tokens=
 
 def dsh_provider_yaml(base_url, models, provider_id="colab-hub", api_key_env="COLAB_LLM_API_KEY", max_tokens=4096):
     """`models` are the hub's /v1/models rows. Returns YAML to merge into dsh's settings under llm-pi-ai.providers."""
-    lines = ["llm-pi-ai:", "  providers:", f"    {provider_id}:",
-             "      displayName: Colab hub", f"      apiKeyEnv: {api_key_env}", "      api: openai-completions",
+    lines = ["llm-pi-ai:", "  providers:", f"    {_q(provider_id)}:",
+             "      displayName: Colab hub", f"      apiKeyEnv: {_q(api_key_env)}", "      api: openai-completions",
              f"      baseURL: {_q(base_url.rstrip('/') + '/v1')}",
              "      timeoutMs: 86400000", "      streamIdleTimeoutMs: 86400000",
              "      compat:", "        supportsDeveloperRole: false", "        maxTokensField: max_tokens",
@@ -39,4 +42,4 @@ def dsh_provider_yaml(base_url, models, provider_id="colab-hub", api_key_env="CO
 
 def openai_env(base_url, api_key):
     """Shell lines for any OpenAI-compatible client."""
-    return f'export OPENAI_BASE_URL="{base_url.rstrip("/")}/v1"\nexport OPENAI_API_KEY="{api_key}"\n'
+    return f"export OPENAI_BASE_URL={shlex.quote(base_url.rstrip('/') + '/v1')}\nexport OPENAI_API_KEY={shlex.quote(str(api_key))}\n"

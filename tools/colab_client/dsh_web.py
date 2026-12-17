@@ -14,12 +14,14 @@ it was told to trust (--trusted-host), so the link this module prints is the way
 """
 import os
 import re
+import shlex
 import subprocess
 import sys
 import time
 from pathlib import Path
 
 from . import install, provider
+from .privacy import clean
 
 NODE_VERSION = "24.21.0"
 DSH_VERSION = "0.2.1-rc.2"
@@ -60,10 +62,14 @@ def ensure(builds_dir, refresh=False, run=install.sh, log=print):
 
     def build(root):
         log(f"Installing Node.js {NODE_VERSION} and dsh {DSH_VERSION} (one time; cached on Drive)...")
-        run(f"mkdir -p {root}/node && curl -fsSL {NODE_URL} -o /tmp/node.tar.xz && "
-            f"tar -xJf /tmp/node.tar.xz -C {root}/node --strip-components=1 && rm -f /tmp/node.tar.xz")
+        qroot = shlex.quote(str(root))
+        qnode = shlex.quote(f"{root}/node")
+        qurl = shlex.quote(NODE_URL)
+        qtar = shlex.quote(f"/tmp/node-{os.getpid()}.tar.xz")
+        run(f"mkdir -p {qnode} && curl -fsSL {qurl} -o {qtar} && "
+            f"tar -xJf {qtar} -C {qnode} --strip-components=1 && rm -f {qtar}")
         Path(root, "package.json").write_text(PACKAGE_JSON)
-        run(f"cd {root} && PATH={root}/node/bin:$PATH npm install --no-audit --no-fund --loglevel=error")
+        run(f"cd {qroot} && PATH={qnode}/bin:$PATH npm install --no-audit --no-fund --loglevel=error")
     return install.local_tree(name(), builds_dir, ready, build, refresh, run, log, "dsh")
 
 
@@ -71,13 +77,13 @@ BWRAP_SHIM = """#!/bin/sh
 # dsh confines the agent's commands with bubblewrap: read-only /, writable workspace and private /tmp,
 # its own PID namespace. Colab's container refuses to mount a fresh /proc inside that namespace
 # ("Can't mount proc on /newroot/proc: Permission denied"), so this passes the existing /proc through
-# instead; every other part of dsh's profile is unchanged.
+# read-only instead; every other part of dsh's profile is unchanged.
 prev=""; done_opts=""
 for a in "$@"; do
   shift
   if [ -n "$done_opts" ]; then set -- "$@" "$a"; continue; fi          # the command itself: untouched
   if [ "$prev" = "--proc" ]; then set -- "$@" "/proc" "$a"; prev=""; continue; fi
-  if [ "$a" = "--proc" ]; then set -- "$@" "--bind"; prev="--proc"; continue; fi
+  if [ "$a" = "--proc" ]; then set -- "$@" "--ro-bind"; prev="--proc"; continue; fi
   [ "$a" = "--" ] && done_opts=1
   set -- "$@" "$a"; prev="$a"
 done
@@ -153,11 +159,19 @@ def stop(port=PORT):
                    capture_output=True)
 
 
+_SCRUB_ENV = (
+    "HF_TOKEN", "HUGGING_FACE_HUB_TOKEN", "TAILSCALE_AUTHKEY",
+    "CLOUDFLARE_TUNNEL_TOKEN", "TUNNEL_TOKEN",
+)
+
+
 def run_env(root, dsh_home, api_key, sandbox=None):
     node, _ = paths(root)
     sandbox = sandbox or ensure_sandbox(root)
-    return dict(os.environ, DSH_HOME=str(dsh_home), COLAB_LLM_API_KEY=api_key,
-                PATH=f"{sandbox}:{node.parent}:{os.environ.get('PATH', '')}")
+    env = {k: v for k, v in os.environ.items() if k not in _SCRUB_ENV}
+    env.update(DSH_HOME=str(dsh_home), COLAB_LLM_API_KEY=api_key,
+               PATH=f"{sandbox}:{node.parent}:{os.environ.get('PATH', '')}")
+    return env
 
 
 def start(root, dsh_home, workspace, patch, api_key, port=PORT, public_url=None, trusted_hosts=(),
@@ -168,9 +182,9 @@ def start(root, dsh_home, workspace, patch, api_key, port=PORT, public_url=None,
     os.makedirs(workspace, exist_ok=True)
     node, _ = paths(root)
     env = run_env(root, dsh_home, api_key)
-    out = open(log_path, "w")
-    proc = popen(web_args(root, patch, port, public_url, trusted_hosts), cwd=str(workspace), env=env,
-                 stdout=out, stderr=subprocess.STDOUT, start_new_session=True)
+    with open(log_path, "w") as out:
+        proc = popen(web_args(root, patch, port, public_url, trusted_hosts), cwd=str(workspace), env=env,
+                     stdout=out, stderr=subprocess.STDOUT, start_new_session=True)
     for _ in range(int(wait)):
         token = parse_token(Path(log_path).read_text(errors="replace") if os.path.exists(log_path) else "")
         if token:
@@ -178,8 +192,8 @@ def start(root, dsh_home, workspace, patch, api_key, port=PORT, public_url=None,
         if proc.poll() is not None:
             break
         sleep(1)
-    raise RuntimeError("dsh web did not start:\n" + (Path(log_path).read_text(errors="replace")[-3000:]
-                                                     if os.path.exists(log_path) else ""))
+    tail = Path(log_path).read_text(errors="replace")[-3000:] if os.path.exists(log_path) else ""
+    raise RuntimeError("dsh web did not start:\n" + clean(tail))
 
 
 def ask_open(last=None, ask=input, log=print):

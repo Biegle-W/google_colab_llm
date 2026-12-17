@@ -8,12 +8,14 @@ import glob
 import json
 import os
 import re
+import shlex
 import shutil
 import subprocess
 import sys
 from pathlib import Path
 
 from . import gpu
+from .privacy import clean
 
 # Every engine's version lives in engine_versions.json (tools/engine_updates.py moves them forward). Drive caches are
 # named after the version, so a new pin is picked up by the next session; None = the copy already cached on Drive.
@@ -50,20 +52,23 @@ def sh(cmd, log_path=None, timeout=3600):
     try:
         r = subprocess.run(cmd, shell=True, capture_output=True, text=True, timeout=timeout)
     except subprocess.TimeoutExpired as e:
-        raise InstallError(f"Timed out after {timeout}s: {cmd}") from e
+        raise InstallError(f"Timed out after {timeout}s: {clean(cmd)}") from e
     with open(log_path, "a") as f:
-        f.write(f"$ {cmd}\n{r.stdout}{r.stderr}\n")
+        f.write(f"$ {clean(cmd)}\n{clean(r.stdout + r.stderr)}\n")
     if r.returncode:
-        raise InstallError(f"Failed: {cmd}\n" + (r.stdout + r.stderr)[-3000:])
+        raise InstallError(f"Failed: {clean(cmd)}\n" + clean((r.stdout + r.stderr)[-3000:]))
     return r.stdout
 
 
 def llama_fetch_commands(ref, src=SRC):
     """Commands that put llama.cpp source for `ref` (a commit SHA, or 'latest') into `src`."""
+    qsrc = shlex.quote(str(src))
+    qurl = shlex.quote(LLAMA_URL)
     if ref in (None, "", "latest"):
-        return [f"rm -rf {src} && git clone --depth 1 {LLAMA_URL} {src}"]
-    return [f"rm -rf {src} && mkdir -p {src}", f"cd {src} && git init -q",
-            f"cd {src} && git fetch -q --depth 1 {LLAMA_URL} {ref}", f"cd {src} && git checkout -q FETCH_HEAD"]
+        return [f"rm -rf {qsrc} && git clone --depth 1 {qurl} {qsrc}"]
+    qref = shlex.quote(str(ref))
+    return [f"rm -rf {qsrc} && mkdir -p {qsrc}", f"cd {qsrc} && git init -q",
+            f"cd {qsrc} && git fetch -q --depth 1 {qurl} {qref}", f"cd {qsrc} && git checkout -q FETCH_HEAD"]
 
 
 def llama_tarball(builds_dir, ref, arch_cmake):
@@ -311,6 +316,7 @@ def local_tree(name, builds_dir, ready, build, refresh=False, run=sh, log=print,
     title = title or name
     root = os.path.join("/content", name)
     tar = os.path.join(builds_dir, f"{cache or name}.tar")      # cache: a versioned tarball name for the same folder
+    qroot, qtar, qname = shlex.quote(root), shlex.quote(tar), shlex.quote(name)
     if not refresh:
         got = ready(root)
         if got:
@@ -318,20 +324,21 @@ def local_tree(name, builds_dir, ready, build, refresh=False, run=sh, log=print,
         if os.path.isfile(tar):
             log(f"Restoring {title} from Drive:", tar)
             try:
-                run(f"rm -rf {root} && tar -xf {tar} -C /content")
+                run(f"rm -rf {qroot} && tar -xf {qtar} -C /content")
             except Exception as e:      # a tarball cut off mid-upload (runtime stopped before Drive synced)
                 log(f"Could not unpack the cached {title} ({e})")
             got = ready(root)
             if got:
                 return got
             log(f"The cached {title} is incomplete; installing it again")
-    run(f"rm -rf {root} && mkdir -p {root}")
+    run(f"rm -rf {qroot} && mkdir -p {qroot}")
     build(root)
     got = ready(root)
     if not got:
         raise InstallError(f"{title} install finished without a usable result under {root}; see logs/install.log")
     os.makedirs(builds_dir, exist_ok=True)
-    run(f"tar -cf {tar}.tmp -C /content {name} && mv {tar}.tmp {tar}")
+    qtmp = shlex.quote(tar + ".tmp")
+    run(f"tar -cf {qtmp} -C /content {qname} && mv {qtmp} {qtar}")
     log(f"Cached {title} on Drive:", tar)
     return got
 
@@ -414,10 +421,11 @@ def save_maya_build(root, builds_dir, arch, run=sh, log=print):
     side = tar + ".json"
     if os.path.isfile(tar) and os.path.isfile(side) and Path(side).read_text() == stamp:
         return False
-    parts = " ".join(p for p in MAYA_BUILD_PARTS if os.path.exists(os.path.join(str(root), p)))
+    parts = " ".join(shlex.quote(p) for p in MAYA_BUILD_PARTS if os.path.exists(os.path.join(str(root), p)))
     os.makedirs(builds_dir, exist_ok=True)
     log(f"Saving Maya's sm_{arch} engine build to Drive (later starts skip the compile): {tar}")
-    run(f"tar -cf {tar}.tmp -C {root} {parts} && mv {tar}.tmp {tar}")
+    qtar, qtmp, qroot = shlex.quote(str(tar)), shlex.quote(f"{tar}.tmp"), shlex.quote(str(root))
+    run(f"tar -cf {qtmp} -C {qroot} {parts} && mv {qtmp} {qtar}")
     with open(side, "w") as f:
         f.write(stamp)
     return True
@@ -434,14 +442,16 @@ def ensure_maya(builds_dir, refresh=False, run=sh, log=print, arch=None, large=F
 
     def build(root):
         log("Cloning Project Maya (mw00/project-maya)...")
-        branch = f"--branch {version} " if version else ""
-        run(f"rm -rf {root} && git clone -q --depth 1 {branch}{MAYA_REPO} {root} && chmod +x {root}/*.sh")
+        qroot = shlex.quote(str(root))
+        branch = f"--branch {shlex.quote(str(version))} " if version else ""
+        run(f"rm -rf {qroot} && git clone -q --depth 1 {branch}{shlex.quote(MAYA_REPO)} {qroot} && chmod +x {qroot}/*.sh")
         # maya.sh makes its venv with `python3 -m venv`; Colab's Python has no working ensurepip, so a uv-managed
         # Python 3.12 (inside root, so the Drive tarball carries it) goes first on Maya's PATH as python3.
-        uv = f"UV_PYTHON_INSTALL_DIR={root}/.python UV_CACHE_DIR=/content/.uv-cache {sys.executable} -m uv"
-        run(f"{sys.executable} -m pip install -q uv && {uv} python install 3.12")
+        qpy = shlex.quote(sys.executable)
+        uv = f"UV_PYTHON_INSTALL_DIR={qroot}/.python UV_CACHE_DIR=/content/.uv-cache {qpy} -m uv"
+        run(f"{qpy} -m pip install -q uv && {uv} python install 3.12")
         py = run(f"{uv} python find --managed-python 3.12").strip().splitlines()[-1]
-        run(f"mkdir -p {root}/.pybin && ln -sf {py} {root}/.pybin/python3 && ln -sf {py} {root}/.pybin/python")
+        run(f"mkdir -p {qroot}/.pybin && ln -sf {shlex.quote(py)} {qroot}/.pybin/python3 && ln -sf {shlex.quote(py)} {qroot}/.pybin/python")
     name = _versioned("project-maya", version) if large else "project-maya"
     root = local_tree(name, builds_dir, ready, build, refresh, run, log, "Project Maya",
                       cache=_versioned("project-maya", version))
