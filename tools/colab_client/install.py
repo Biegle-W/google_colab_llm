@@ -45,9 +45,12 @@ def _install_log_path():
     return os.path.join(tempfile.gettempdir(), "colab-llm-install.log")
 
 
-def sh(cmd, log_path=None):
+def sh(cmd, log_path=None, timeout=3600):
     log_path = log_path or _install_log_path()
-    r = subprocess.run(cmd, shell=True, capture_output=True, text=True)
+    try:
+        r = subprocess.run(cmd, shell=True, capture_output=True, text=True, timeout=timeout)
+    except subprocess.TimeoutExpired as e:
+        raise InstallError(f"Timed out after {timeout}s: {cmd}") from e
     with open(log_path, "a") as f:
         f.write(f"$ {cmd}\n{r.stdout}{r.stderr}\n")
     if r.returncode:
@@ -74,7 +77,8 @@ def ensure_llama(builds_dir, arch, ref=LLAMA_PIN, rebuild=False, run=sh, log=pri
     nvcc does not need the GPU, only the CUDA toolkit."""
     if ref != LLAMA_PIN and src == SRC and ref not in (None, "", "latest"):
         src = f"{SRC}-{ref[:10]}"
-    os.environ["PATH"] += ":/usr/local/cuda/bin"
+    if "/usr/local/cuda/bin" not in os.environ.get("PATH", "").split(os.pathsep):
+        os.environ["PATH"] = os.environ.get("PATH", "") + ":/usr/local/cuda/bin"
     cuda = gpu.nvcc_version(subprocess.run("nvcc --version", shell=True, capture_output=True, text=True).stdout)
     if cuda is None:
         raise InstallError("nvcc (the CUDA compiler) was not found on this runtime.")
@@ -95,7 +99,10 @@ def ensure_llama(builds_dir, arch, ref=LLAMA_PIN, rebuild=False, run=sh, log=pri
     if not rebuild and os.path.exists(tarball):
         log("Restoring the cached llama.cpp build from Drive...")
         os.makedirs(f"{src}/build", exist_ok=True)
-        run(f"tar -xf {tarball} -C {src}/build")
+        try:
+            run(f"tar -xf {tarball} -C {src}/build")
+        except InstallError as e:
+            log(f"Could not unpack cached llama.cpp build ({e}); rebuilding")
     if works():
         return binary
     log(f"Building llama.cpp ({(ref or 'latest')[:10]}) for sm_{arch_cmake}; several minutes, one time...")
@@ -108,7 +115,7 @@ def ensure_llama(builds_dir, arch, ref=LLAMA_PIN, rebuild=False, run=sh, log=pri
     if not check:
         return tarball
     if not works():
-        raise InstallError("llama-server was built but does not start; see /content/install.log")
+        raise InstallError(f"llama-server was built but does not start; see {_install_log_path()}")
     return binary
 
 
@@ -121,7 +128,8 @@ def _cache_wheels(wheels, pkgs, refresh, run, log):
     log(f"Downloading wheels for {pkgs} to Drive (one time)...")
     os.makedirs(wheels, exist_ok=True)
     run(f"{sys.executable} -m pip wheel -q -w {wheels} {pkgs}")
-    open(marker, "w").write(pkgs)                      # an interrupted download is not marked complete
+    with open(marker, "w") as f:
+        f.write(pkgs)                      # an interrupted download is not marked complete
     return wheels
 
 
@@ -269,8 +277,12 @@ def ensure_sglang(builds_dir, refresh=False, run=sh, log=print, install_now=True
         return with_ninja()
     if os.path.isfile(tar) and not refresh:
         log("Restoring SGLang (its venv) from Drive:", tar)
-        run(f"rm -rf {root} && mkdir -p {os.path.dirname(root)} && tar -xf {tar} -C {os.path.dirname(root)}")
-        return with_ninja()
+        try:
+            run(f"rm -rf {root} && mkdir -p {os.path.dirname(root)} && tar -xf {tar} -C {os.path.dirname(root)}")
+            if os.path.isfile(python):
+                return with_ninja()
+        except InstallError as e:
+            log(f"Could not unpack cached SGLang ({e}); rebuilding")
     log("Building SGLang's venv (Python 3.12, several GB, one time)...")
     run(f"rm -rf {root} && mkdir -p {root}")
     for cmd in _uv_venv_commands(root, "venv", python_version=SGLANG_PYTHON):
@@ -404,7 +416,7 @@ def save_maya_build(root, builds_dir, arch, run=sh, log=print):
         return False
     parts = " ".join(p for p in MAYA_BUILD_PARTS if os.path.exists(os.path.join(str(root), p)))
     os.makedirs(builds_dir, exist_ok=True)
-    log(f"Saving Maya's sm_{arch} engine build to Drive (later starts skip the compile):", tar)
+    log(f"Saving Maya's sm_{arch} engine build to Drive (later starts skip the compile): {tar}")
     run(f"tar -cf {tar}.tmp -C {root} {parts} && mv {tar}.tmp {tar}")
     with open(side, "w") as f:
         f.write(stamp)
@@ -512,7 +524,9 @@ def comfyui_requirements(root, dest="/content/comfyui-requirements.txt"):
     if not os.path.isfile(src):
         return None
     keep = []
-    for line in open(src).read().splitlines():
+    with open(src) as f:
+        lines = f.read().splitlines()
+    for line in lines:
         name = re.split(r"[<>=!~\[; ]", line.strip(), maxsplit=1)[0].lower()
         if name not in COMFYUI_KEEP:
             keep.append(line)
@@ -667,8 +681,11 @@ def ensure_hyperqwen(builds_dir, refresh=False, run=sh, log=print, root=HYPERQWE
         return root
     if os.path.isfile(tar) and not refresh:
         log("Restoring HyperQwen (patched vLLM venv) from Drive:", tar)
-        run(f"rm -rf {root} && mkdir -p {os.path.dirname(root)} && tar -xf {tar} -C {os.path.dirname(root)}")
-        return root
+        try:
+            run(f"rm -rf {root} && mkdir -p {os.path.dirname(root)} && tar -xf {tar} -C {os.path.dirname(root)}")
+            return root
+        except InstallError as e:
+            log(f"Could not unpack cached HyperQwen ({e}); rebuilding")
     log(f"Building HyperQwen {ref[:10]} (its pinned vLLM + patches); first run takes 10-20 minutes...")
     for cmd in hyperqwen_build_commands(root, ref):
         run(cmd)
@@ -747,8 +764,11 @@ def ensure_ninfer(builds_dir, arch, refresh=False, run=sh, log=print, ref=NINFER
     run(f"apt-get -qq update && DEBIAN_FRONTEND=noninteractive apt-get -qq install -y {NINFER_APT}")
     if os.path.isfile(tar) and not refresh:
         log("Restoring NInfer from Drive:", tar)
-        run(f"rm -rf {root} && mkdir -p {root} && tar -xf {tar} -C {root}")
-        return binary
+        try:
+            run(f"rm -rf {root} && mkdir -p {root} && tar -xf {tar} -C {root}")
+            return binary
+        except InstallError as e:
+            log(f"Could not unpack cached NInfer ({e}); rebuilding")
     cuda_home = ensure_cuda13("NInfer", run=run, log=log)
     run(f"{sys.executable} -m pip install -q 'cmake>=3.28'")
     for cmd in ninfer_dep_commands(_pkg_version("liburing", run), _pkg_version("libcurl", run)):
@@ -759,8 +779,8 @@ def ensure_ninfer(builds_dir, arch, refresh=False, run=sh, log=print, ref=NINFER
     log(f"Building NInfer {ref[:10]} for sm_120a (first run takes a while)...")
     run(f"rm -rf {NINFER_SRC} && mkdir -p {NINFER_SRC} && cd {NINFER_SRC} && git init -q && "
         f"git fetch -q --depth 1 {NINFER_REPO} {ref} && git checkout -q FETCH_HEAD && "
-        f"git submodule update --init --depth 1 -q || true")
-    run(f"cd {NINFER_SRC} && {env} cmake --preset rtx5090-release && {env} cmake --build build/rtx5090-release -j")
+        f"(git submodule update --init --depth 1 -q || true)")
+    run(f"cd {NINFER_SRC} && {env} cmake --preset rtx5090-release && {env} cmake --build build/rtx5090-release -j $(nproc)")
     out = os.path.join(NINFER_SRC, "build", "rtx5090-release")
     run(f"rm -rf {root} && mkdir -p {root}/lib && cp -a {out}/apps {root}/ && "
         f"(cp -a {out}/lib/. {root}/lib/ 2>/dev/null || true)")
@@ -835,8 +855,11 @@ def ensure_basalt(builds_dir, arch, refresh=False, run=sh, log=print, ref=BASALT
         return root
     if os.path.isfile(tar) and not refresh:
         log("Restoring Basalt from Drive:", tar)
-        run(f"rm -rf {root} && mkdir -p {os.path.dirname(root)} && tar -xf {tar} -C {os.path.dirname(root)}")
-        return root
+        try:
+            run(f"rm -rf {root} && mkdir -p {os.path.dirname(root)} && tar -xf {tar} -C {os.path.dirname(root)}")
+            return root
+        except InstallError as e:
+            log(f"Could not unpack cached Basalt ({e}); rebuilding")
     cuda_home = ensure_cuda13("Basalt", run=run, log=log)
     run(f"{sys.executable} -m pip install -q 'cmake>=3.28' ninja")
     log(f"Building Basalt {ref[:10]} for sm_120 (first run takes a while)...")
@@ -886,8 +909,11 @@ def ensure_strata_nvfp4(builds_dir, arch, refresh=False, run=sh, log=print, ref=
         return root
     if os.path.isfile(tar) and not refresh:
         log("Restoring Strata NVFP4 from Drive:", tar)
-        run(f"rm -rf {root} && mkdir -p {os.path.dirname(root)} && tar -xf {tar} -C {os.path.dirname(root)}")
-        return root
+        try:
+            run(f"rm -rf {root} && mkdir -p {os.path.dirname(root)} && tar -xf {tar} -C {os.path.dirname(root)}")
+            return root
+        except InstallError as e:
+            log(f"Could not unpack cached Strata NVFP4 ({e}); rebuilding")
     ensure_cuda13("Strata NVFP4", run=run, log=log)
     run(f"rm -rf {root} && mkdir -p {root} && cd {root} && git init -q && "
         f"git fetch -q --depth 1 {STRATA_NVFP4_REPO} {ref} && git checkout -q FETCH_HEAD")

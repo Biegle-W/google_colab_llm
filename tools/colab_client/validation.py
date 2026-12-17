@@ -44,7 +44,7 @@ def harness(command, port, key, model, path=None):
         except subprocess.TimeoutExpired:
             raise RuntimeError("dsh timed out.") from None
         if run.returncode:
-            raise RuntimeError("dsh failed in the temporary test workspace.")
+            raise RuntimeError(f"dsh failed in the temporary test workspace (exit {run.returncode}).")
         events = []
         for line in run.stdout.splitlines():
             with contextlib.suppress(ValueError):
@@ -82,7 +82,7 @@ def measure(response, start):
         usage.update(event.get("usage") or {})
         timings.update(event.get("timings") or {})
         for choice in event.get("choices", []):
-            if choice.get("delta", {}).get("content"):
+            if (choice.get("delta") or {}).get("content"):
                 last = time.monotonic() - start
                 if first is None:
                     first = last
@@ -144,6 +144,7 @@ def validate(port, key, command, model_id=None, path=None, owner=None):
                   before=before["resources"], start="cold" if cold else "warm")
     chat = dict(model=model["id"], messages=[dict(role="user", content="Count from one to twenty in words.")],
                 max_tokens=128, stream=True, stream_options={"include_usage": True})
+    failed = False
     try:
         start = time.monotonic()
         with request("chat/completions", dict(chat, _validation=owner) if cold else chat) as resp:
@@ -151,7 +152,8 @@ def validate(port, key, command, model_id=None, path=None, owner=None):
         loaded = fresh_status()
         report["loaded"] = loaded["resources"]
         plain = api("chat/completions", dict(model=model["id"], messages=chat["messages"], max_tokens=128))
-        if not plain["choices"][0]["message"]["content"].strip():
+        content = ((plain.get("choices") or [{}])[0].get("message") or {}).get("content") or ""
+        if not content.strip():
             raise RuntimeError("Empty chat completion.")
         start = time.monotonic()
         harness(command, port, key, model, path)
@@ -163,20 +165,35 @@ def validate(port, key, command, model_id=None, path=None, owner=None):
             pass
         wait_for(lambda st: st["cancelled"] > previous and not st["inflight"])
         report["cancelled"] = True
+    except BaseException:
+        failed = True
+        raise
     finally:
         if cold:
-            current = wait_for(lambda st: not st["inflight"] and not st["loading"], 90)
-            if current["instance"] == owner:
-                api("hub/unload", {"instance": owner})
-                baseline = before["resources"].get("gpu_free_mib")
-                if baseline is not None:
-                    last_sample = status()["sample_id"]
-                    after = wait_for(lambda st: st["sample_id"] > last_sample and not st["active"] and st["resources"].get("gpu_free_mib") is not None
-                                     and st["resources"]["gpu_free_mib"] >= baseline - 256, 90)
-                    report["after"] = after["resources"]
-                report["cleanup"] = "GPU released" if baseline is not None else "unloaded, GPU unverified"
-            else:
-                report["cleanup"] = "no owned engine"
+            try:
+                current = wait_for(lambda st: not st["inflight"] and not st["loading"], 90)
+                if current["instance"] == owner:
+                    api("hub/unload", {"instance": owner})
+                    baseline = before["resources"].get("gpu_free_mib")
+                    if baseline is not None:
+                        last_sample = status().get("sample_id")
+                        if last_sample is not None:
+                            after = wait_for(lambda st: (st.get("sample_id") or 0) > last_sample
+                                             and not st["active"]
+                                             and st["resources"].get("gpu_free_mib") is not None
+                                             and st["resources"]["gpu_free_mib"] >= baseline - 256, 90)
+                            report["after"] = after["resources"]
+                            report["cleanup"] = "GPU released"
+                        else:
+                            report["cleanup"] = "unloaded, GPU unverified"
+                    else:
+                        report["cleanup"] = "unloaded, GPU unverified"
+                else:
+                    report["cleanup"] = "no owned engine"
+            except Exception as cleanup_err:
+                if not failed:
+                    raise
+                report["cleanup"] = f"cleanup failed: {cleanup_err}"
         else:
             report["cleanup"] = "preserved existing engine"
     return report

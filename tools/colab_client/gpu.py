@@ -17,7 +17,11 @@ def parse_smi(text):
         parts = [p.strip() for p in line.split(",")]
         if len(parts) < 3:
             continue
-        name, mib, cc = parts[0], float(parts[1]), parts[2]
+        try:
+            mib = float(parts[1])
+        except ValueError:
+            continue
+        name, cc = parts[0], parts[2]
         gpus.append({"name": name, "mem_mib": int(mib), "compute_cap": cc,
                      "arch": cc.replace(".", ""), "vram_gb": round(mib * 1.048576 / 1000, 1)})
     return gpus
@@ -26,14 +30,28 @@ def parse_smi(text):
 def detect(run=subprocess.run):
     try:
         r = run(["nvidia-smi", f"--query-gpu={QUERY}", "--format=csv,noheader,nounits"],
-                capture_output=True, text=True)
-    except OSError as e:
+                capture_output=True, text=True, timeout=20)
+    except (OSError, subprocess.SubprocessError) as e:
         raise RuntimeError(
             "No NVIDIA GPU found. Runtime -> Change runtime type -> choose a T4, L4, A100 or G4 GPU."
         ) from e
-    if r.returncode or not r.stdout.strip():
+    gpus = parse_smi(r.stdout) if r.returncode == 0 and r.stdout.strip() else []
+    if not gpus:
         raise RuntimeError("No NVIDIA GPU found. Runtime -> Change runtime type -> choose a T4, L4, A100 or G4 GPU.")
-    return parse_smi(r.stdout)
+    return gpus
+
+
+def check_allowed(gpu_info):
+    """Reject unsupported GPU tiers (40 GB A100 and H100) before starting inference."""
+    name = str(gpu_info.get("name", ""))
+    vram = float(gpu_info.get("vram_gb", 0))
+    if "A100" in name and vram < 70:
+        raise RuntimeError(
+            "This is the 40 GB A100. These notebooks need the 80 GB one: Runtime -> Disconnect "
+            "and delete runtime now, then pick A100 with High-RAM."
+        )
+    if "H100" in name:
+        raise RuntimeError("H100 runtimes are not enabled for this project. Disconnect and delete this runtime.")
 
 
 def used_mib(run=subprocess.run):

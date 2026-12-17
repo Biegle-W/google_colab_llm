@@ -1,7 +1,7 @@
 """Bounded admission, disconnect propagation and runtime telemetry."""
 import collections
 import contextlib
-import select
+import selectors
 import socket
 import subprocess
 import threading
@@ -87,17 +87,29 @@ class ClientWatch:
         self.check()
 
     def run(self):
-        while not self.done.wait(.1):
-            try:
-                if not select.select([self.client], [], [], 0)[0] or self.client.recv(1, socket.MSG_PEEK):
-                    continue
-            except (ValueError, OSError):
-                pass
+        try:
+            sel = selectors.DefaultSelector()
+            sel.register(self.client, selectors.EVENT_READ)
+        except (ValueError, OSError):
             self.cancelled.set()
             if self.abort:
-                with contextlib.suppress(OSError):
+                with contextlib.suppress(Exception):
                     self.abort()
             return
+        try:
+            while not self.done.wait(.1):
+                try:
+                    if not sel.select(0) or self.client.recv(1, socket.MSG_PEEK):
+                        continue
+                except (ValueError, OSError):
+                    pass
+                self.cancelled.set()
+                if self.abort:
+                    with contextlib.suppress(Exception):
+                        self.abort()
+                return
+        finally:
+            sel.close()
 
     def __enter__(self):
         self.thread = threading.Thread(target=self.run, daemon=True)
@@ -114,17 +126,22 @@ class ClientWatch:
 
 
 def sample(store):
-    ram = gpu.ram().get("available_kb")
-    result = dict(ram_free_mib=ram // 1024 if ram else None,
+    ram_info = gpu.ram()
+    ram = ram_info.get("available_kb") if ram_info.get("total_kb", 0) > 0 else None
+    result = dict(ram_free_mib=ram // 1024 if ram is not None else None,
                   disk_free_gb=round(store.free_gb(), 2), gpu_free_mib=None, gpu_util_pct=None)
     try:
         line = subprocess.check_output(["nvidia-smi", "--query-gpu=memory.free,utilization.gpu",
                                         "--format=csv,noheader,nounits"], timeout=4,
                                        stderr=subprocess.DEVNULL, text=True).splitlines()[0]
-        free, util = line.split(",")
-        result["gpu_free_mib"] = int(free)
-        result["gpu_util_pct"] = int(util)
-    except (OSError, subprocess.SubprocessError, IndexError, ValueError):
+        parts = line.split(",")
+        if len(parts) >= 1:
+            with contextlib.suppress(ValueError):
+                result["gpu_free_mib"] = int(float(parts[0].strip()))
+        if len(parts) >= 2:
+            with contextlib.suppress(ValueError):
+                result["gpu_util_pct"] = int(float(parts[1].strip()))
+    except (OSError, subprocess.SubprocessError, IndexError):
         pass
     return result
 
