@@ -82,6 +82,7 @@
   },
   "maya": {
     "repo": "mw00/project-maya",
+    "large_model_version": "v1.2.21",
     "source": "git",
     "track": "tag:^v\\d+\\.\\d+\\.\\d+$",
     "version": "v1.1.74",

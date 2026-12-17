@@ -21,7 +21,9 @@ engine and serves only that model. Settings: `settings/settings_<engine>.json`.
 | **Qwen3.6-35B-A3B** | **Strata** (`--family qwen36`) or vLLM FP8 | llama.cpp Unsloth | — |
 | **GLM-5.3-Flash** | **Maya** (Maya-S24 / Maya-S / Maya-XS) | llama.cpp Unsloth GGUF (experimental) | Official vLLM/SGLang (TP4–8) |
 | **DeepSeek V4.1 Flash** | [G4 1214 IQ1_M](g4-rtx-pro6000/maya/deepseek-v4.1-flash-1214-maya-iq1-m.ipynb), [A100 1214 IQ2_XXS](a100/maya/deepseek-v4.1-flash-1214-maya-iq2-xxs.ipynb), [A100 1017 IQ1_M](a100/maya/deepseek-v4.1-flash-1017-maya-iq1-m.ipynb) | Indexed Drive GGUFs only. GPU runs pending. | llama.cpp suspended, Strata support dropped |
-| **MiniMax-M3.1-Flash** | **Sparsa** (IQ2_XS-D3 / IQ2_KT) | — | stock llama.cpp / Diffusers |
+| **Inkling 2 Small** | [G4 Maya IQ2_XXS-mix](g4-rtx-pro6000/maya/inkling-2-small-iq2-xxs-mix.ipynb) | Experimental, 16K | — |
+| **MiniMax-M3.1-Flash** | [G4 Maya-S](g4-rtx-pro6000/maya/minimax-m3.1-flash-maya-s.ipynb) | Sparsa (experimental) | stock llama.cpp / Diffusers |
+| **GLM-5.3 744B** | [G4 Maya-XS](g4-rtx-pro6000/maya/glm-5.3-maya-xs.ipynb) | Experimental, 16K | — |
 | **Nemotron-3.5-Bolt-74B** | **llama.cpp native IQ2** (workstation selected) | vLLM W4A16 experimental | — |
 | **Sage-A1.5 / Ornith-1.5** | llama.cpp Q4 / vLLM FP8 (Sage) | — | Ornith needs G4-class VRAM |
 | **Qwen-Image-2.1** | **ComfyUI**: Turbo INT8 + INT8 encoder (L4); Turbo / base BF16 (A100, G4) | Diffusers NF4 / BF16 | — |

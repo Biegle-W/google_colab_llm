@@ -11,7 +11,7 @@ RULES = {
     "personal path": r"/(?:Users|home)/(?!YOUR_USERNAME\b|runner\b|user\b|ubuntu\b)[\w.-]+",
     "username": r"""\b(?:USER|USERNAME|username)["']?\s*[:=]\s*["'](?!gateway\b|YOUR_USERNAME\b)[\w.-]+["']""",
     "quota project": r"""(?:--project\s+|\b(?:project_id|GOOGLE_CLOUD_PROJECT|COLAB_QUOTA_PROJECT|X-Goog-User-Project)["']?\s*[:=]\s*["']?)(?:[a-z][a-z0-9-]{4,28}[a-z0-9]|\d{10,14})(?![\w.])""",
-    "generated project": r"(?<!-)\b[a-z]{3,}-[a-z]{3,}-\d{5,}(?:-[a-z0-9]{2,})?\b",
+    "generated project": r"(?<!-)\b(?!model-(?:vision-00001-of-00001|dspark-00001)\.safetensors\b)[a-z]{3,}-[a-z]{3,}-\d{5,}(?:-[a-z0-9]{2,})?\b",
     "runtime": r"""(?:https?|wss)://[\w.-]+\.(?:colab\.dev|(?:proxy\.)?googleusercontent\.com|trycloudflare\.com|ts\.net)(?:/[^\s"']*)?""",
     "browser token": r"""[?&#](?:token|access_token|auth|key)=[\w.%~-]{8,}""",
 }

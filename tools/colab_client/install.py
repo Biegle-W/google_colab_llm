@@ -287,6 +287,7 @@ def ensure_sglang(builds_dir, refresh=False, run=sh, log=print, install_now=True
 STRATA_VERSION = pin("strata")
 MAYA_REPO = "https://github.com/mw00/project-maya.git"
 MAYA_VERSION = pin("maya")
+MAYA_LARGE_VERSION = VERSIONS["maya"]["large_model_version"]
 
 
 def local_tree(name, builds_dir, ready, build, refresh=False, run=sh, log=print, title=None, cache=None):
@@ -364,22 +365,23 @@ def ensure_strata(builds_dir, refresh=False, run=sh, log=print, version=None):
 MAYA_BUILD_PARTS = ("build", ".venv")     # what Maya's setup.sh makes at the first start (engine + its venv)
 
 
-def maya_build_tar(builds_dir, arch):
+def maya_build_tar(builds_dir, arch, root=None):
     """Maya's compiled engine for one GPU architecture. Maya stamps a build with the archs it was compiled for and
     rebuilds for any other, so the A100 (sm80) and G4 (sm120) builds are kept apart."""
-    return os.path.join(builds_dir, _versioned("maya_build", MAYA_VERSION) + f"_sm{arch}.tar")
+    version = MAYA_LARGE_VERSION if root and Path(root).name == f"project-maya-{MAYA_LARGE_VERSION}" else MAYA_VERSION
+    return os.path.join(builds_dir, _versioned("maya_build", version) + f"_sm{arch}.tar")
 
 
 def maya_build_ready(root):
     build = os.path.join(str(root), "build")
     return os.path.isfile(os.path.join(build, "MAYA-BUILD.json")) and any(
-        os.path.isfile(os.path.join(build, n)) for n in ("maya", "maya-ds4", "maya-mm3"))
+        os.path.isfile(os.path.join(build, n)) for n in ("maya", "maya-ds4", "maya-mm3", "maya-ik2", "maya-glm53"))
 
 
 def restore_maya_build(root, builds_dir, arch, run=sh, log=print):
     """Unpack this GPU's saved Maya build into the checkout, so setup.sh starts without compiling (it took over an
     hour on an A100). True when a build is in place afterwards."""
-    tar = maya_build_tar(builds_dir, arch)
+    tar = maya_build_tar(builds_dir, arch, root)
     if maya_build_ready(root) or not os.path.isfile(tar):
         return maya_build_ready(root)
     log(f"Restoring Maya's sm_{arch} engine build from Drive:", tar)
@@ -396,7 +398,7 @@ def save_maya_build(root, builds_dir, arch, run=sh, log=print):
     if not (arch and builds_dir and maya_build_ready(root)):
         return False
     stamp = Path(root, "build", "MAYA-BUILD.json").read_text()
-    tar = maya_build_tar(builds_dir, arch)
+    tar = maya_build_tar(builds_dir, arch, root)
     side = tar + ".json"
     if os.path.isfile(tar) and os.path.isfile(side) and Path(side).read_text() == stamp:
         return False
@@ -409,17 +411,18 @@ def save_maya_build(root, builds_dir, arch, run=sh, log=print):
     return True
 
 
-def ensure_maya(builds_dir, refresh=False, run=sh, log=print, arch=None):
+def ensure_maya(builds_dir, refresh=False, run=sh, log=print, arch=None, large=False):
     """Project Maya (git clone; its ./setup.sh runs at the first model load) in /content/project-maya.
 
     With `arch`, this GPU's saved engine build (see save_maya_build) is unpacked into it as well."""
+    version = MAYA_LARGE_VERSION if large else MAYA_VERSION
     def ready(root):
         ok = os.path.isfile(os.path.join(root, "setup.sh")) and os.path.exists(os.path.join(root, ".pybin", "python3"))
         return root if ok else None
 
     def build(root):
         log("Cloning Project Maya (mw00/project-maya)...")
-        branch = f"--branch {MAYA_VERSION} " if MAYA_VERSION else ""
+        branch = f"--branch {version} " if version else ""
         run(f"rm -rf {root} && git clone -q --depth 1 {branch}{MAYA_REPO} {root} && chmod +x {root}/*.sh")
         # maya.sh makes its venv with `python3 -m venv`; Colab's Python has no working ensurepip, so a uv-managed
         # Python 3.12 (inside root, so the Drive tarball carries it) goes first on Maya's PATH as python3.
@@ -427,8 +430,9 @@ def ensure_maya(builds_dir, refresh=False, run=sh, log=print, arch=None):
         run(f"{sys.executable} -m pip install -q uv && {uv} python install 3.12")
         py = run(f"{uv} python find --managed-python 3.12").strip().splitlines()[-1]
         run(f"mkdir -p {root}/.pybin && ln -sf {py} {root}/.pybin/python3 && ln -sf {py} {root}/.pybin/python")
-    root = local_tree("project-maya", builds_dir, ready, build, refresh, run, log, "Project Maya",
-                      cache=_versioned("project-maya", MAYA_VERSION))
+    name = _versioned("project-maya", version) if large else "project-maya"
+    root = local_tree(name, builds_dir, ready, build, refresh, run, log, "Project Maya",
+                      cache=_versioned("project-maya", version))
     if arch and not refresh:
         restore_maya_build(root, builds_dir, arch, run=run, log=log)
     return root
