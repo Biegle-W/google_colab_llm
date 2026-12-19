@@ -840,9 +840,10 @@ def _uv_venv_commands(root, venv, python_version="3.12", python=None):
 BASALT_REPO = "https://github.com/jesdga95/basalt.git"
 BASALT_PIN = pin("basalt")
 BASALT_ROOT = "/content/basalt"
-# Since 0.7 the configure step needs the list of architectures to compile. qwen4exp covers both models the
-# notebooks run (Qwen3.8-Flash-Next and Qwen4-35B-A3B) and keeps the build short.
-BASALT_MODELS = "qwen4exp"
+# Since 0.7 the configure step needs the list of architectures to compile. qwen4exp covers Qwen3.8-Flash-Next and
+# Qwen4-35B-A3B, mistral5 (0.9.0+) Mistral 5 Nano; naming only these keeps the build short. Quoted for the shell:
+# the list separator is a semicolon.
+BASALT_MODELS = "'qwen4exp;mistral5'"
 
 
 def basalt_tarball(builds_dir, ref=BASALT_PIN):
@@ -853,7 +854,8 @@ def ensure_basalt(builds_dir, arch, refresh=False, run=sh, log=print, ref=BASALT
                   install_now=True):
     """Build Basalt (bin/basalt + its Python server venv) for sm_120 and cache it on Drive. Returns root.
 
-    Its README: cmake -S . -B build; cmake --build build -j; pip install -r requirements.txt. Needs CUDA 13
+    Its README: cmake -S . -B build; cmake --build build -j; then the server's Python packages (requirements.txt up to
+    0.8, pyproject.toml from 0.9). Needs CUDA 13
     and GCC 13+ (Ubuntu 24.04 has both after the toolkit install)."""
     if str(arch) != "120":
         raise InstallError(f"Basalt builds only for Blackwell sm_120 (G4 runtime); this GPU is sm_{arch}.")
@@ -871,7 +873,8 @@ def ensure_basalt(builds_dir, arch, refresh=False, run=sh, log=print, ref=BASALT
         except InstallError as e:
             log(f"Could not unpack cached Basalt ({e}); rebuilding")
     cuda_home = ensure_cuda13("Basalt", run=run, log=log)
-    run(f"{sys.executable} -m pip install -q 'cmake>=3.28' ninja")
+    # uv is installed before the build: since 0.9 the build makes its own Python environment with it.
+    run(f"{sys.executable} -m pip install -q 'cmake>=3.28' ninja uv")
     log(f"Building Basalt {ref[:10]} for sm_120 (first run takes a while)...")
     run(f"rm -rf {root} && mkdir -p {root} && cd {root} && git init -q && "
         f"git fetch -q --depth 1 {BASALT_REPO} {ref} && git checkout -q FETCH_HEAD")
@@ -880,10 +883,14 @@ def ensure_basalt(builds_dir, arch, refresh=False, run=sh, log=print, ref=BASALT
         f"{env} cmake --build build -j")
     for cmd in _uv_venv_commands(root, "venv"):
         run(cmd)
-    run(f"cd {root} && venv/bin/python -m pip install -q -r requirements.txt")
+    # Up to 0.8 the server's packages are in requirements.txt; from 0.9 they are in pyproject.toml.
+    run(f"cd {root} && if [ -f requirements.txt ]; then venv/bin/python -m pip install -q -r requirements.txt; "
+        f"else {sys.executable} -m uv pip install -q --python venv/bin/python -r pyproject.toml; fi")
     # Bundle the CUDA 13 runtime libraries the binaries link, so a restored build runs without the toolkit.
     run(f"mkdir -p {root}/lib && for b in {root}/bin/*; do ldd $b 2>/dev/null; done | awk '/=> \\// {{print $3}}' "
         f"| grep -E '^/usr/local' | sort -u | xargs -r -I{{}} cp -L {{}} {root}/lib/")
+    # Since 0.9 cuBLAS is loaded at run time, so ldd does not list it: copy it by name.
+    run(f"cp -L {cuda_home}/lib64/libcublas.so.13 {cuda_home}/lib64/libcublasLt.so.13 {root}/lib/")
     os.makedirs(builds_dir, exist_ok=True)
     run(f"tar -cf {tar}.tmp -C {os.path.dirname(root)} --exclude={os.path.basename(root)}/build "
         f"{os.path.basename(root)} && mv {tar}.tmp {tar}")
