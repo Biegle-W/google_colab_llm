@@ -945,3 +945,36 @@ def _try(run, cmd):
         return run(cmd)
     except InstallError:
         return ""
+
+
+def ensure_glimmer(engine, builds_dir, refresh=False, run=sh, log=print):
+    """Keep the experimental server and its Python dependencies separate from stable installs."""
+    repo = {"sglang": "sgl-project/sglang", "vllm": "vllm-project/vllm"}[engine]
+    ref = VERSIONS[engine]["glimmer_ref"]
+    wheel = VERSIONS[engine].get("glimmer_wheel")
+    name = f"glimmer-{engine}-{ref[:12]}" + (f"-{wheel[:12]}" if wheel else "")
+
+    def ready(root):
+        binary = "python" if engine == "sglang" else "vllm"
+        if os.path.isfile(f"{root}/COMPLETE"):
+            return _executable(f"{root}/venv/bin/{binary}")
+
+    def build(root):
+        for cmd in _uv_venv_commands(root, "venv"):
+            run(cmd)
+        spec = f"git+https://github.com/{repo}.git@{ref}"
+        if engine == "sglang":
+            # The source build discovers Rust extensions with Cargo.
+            run("command -v cargo >/dev/null || test -x ~/.cargo/bin/cargo || ("
+                f"cd {root} && curl -fsSL https://static.rust-lang.org/rustup/dist/x86_64-unknown-linux-gnu/"
+                "rustup-init -o rustup-init && echo 'dd881cd289f588cae10e098b675fe77e2dc66cba7246a2ef2381f33a0f363c13"
+                "  rustup-init' | sha256sum -c - && chmod +x rustup-init && ./rustup-init -y --profile minimal --no-modify-path)")
+            spec += "#subdirectory=python"
+            env = 'PATH="$HOME/.cargo/bin:$PATH"'
+        else:
+            env = f"VLLM_USE_PRECOMPILED=1 VLLM_PRECOMPILED_WHEEL_COMMIT={wheel}"
+        run(f"cd {root} && {env} UV_CACHE_DIR=/content/.uv-cache {sys.executable} -m uv pip install "
+            f"--python venv/bin/python ninja {shlex.quote(spec)}")
+        run(f"{root}/venv/bin/python -c 'import {engine}' && touch {root}/COMPLETE")
+
+    return local_tree(name, builds_dir, ready, build, refresh=refresh, run=run, log=log)

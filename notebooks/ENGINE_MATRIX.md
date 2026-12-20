@@ -18,7 +18,7 @@ engine and serves only that model. Settings: `settings/settings_<engine>.json`.
 | **Qwen3.8-27B** | **SGLang W4A16** across L4, A100 and G4, shared with **HyperQwen** on G4 | llama.cpp Q4 | HyperQwen speculation on A100 (sm80 fault) |
 | **Qwen3.8-Flash-Next** | **Strata** Gyro-S on L4, A100 and G4 | llama.cpp Unsloth GGUF | Official vLLM/SGLang (multi-GPU) |
 | **Qwen4-35B-A3B** | G4: **NInfer** NVFP4 + DFlash2 or **Basalt** NVFP4 + DFlash2; L4 and A100 80 GB: **Strata** Balanced + MTP | Pending validation | vLLM / SGLang (no pip release with Qwen4 yet) |
-| **Muse Glimmer 1.5 30B** | llama.cpp b13518: INT4 Q4_K + DFlash 2 on G4, A100 80 GB and L4 (untested on Colab) | Basalt NVFP4 pack once v0.10.0 has a release | vLLM / SGLang / NInfer / Strata (no release with 1.5 support yet) |
+| **Muse Glimmer 1.5 30B** | G4 SGLang NVFP4 + DFlash 2, A100 80 GB vLLM BF16 (text only), L4 llama.cpp INT4 Q4_K | GPU validation pending | Mixing assistants across formats |
 | **Mistral 5 Nano Preview** | G4: **Basalt** v0.9.0 MXFP4 + MTP (untested on Colab) | A100 80 GB: llama.cpp b13518 MXFP4-Q8_0 GGUF (experimental, no published CUDA run) | Mistral's vLLM fork (H100 / H200 class only); L4 has no pack on an engine here |
 | **Qwen3.6-35B-A3B** | **Strata** (`--family qwen36`) or vLLM FP8 | llama.cpp Unsloth | — |
 | **GLM-5.3-Flash** | **Maya** (Maya-S24 / Maya-S / Maya-XS) | llama.cpp Unsloth GGUF (experimental) | Official vLLM/SGLang (TP4–8) |

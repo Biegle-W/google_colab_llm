@@ -25,7 +25,8 @@ OpenAI-compatible API), and keeps the weights and engine builds on Google Drive.
 
 | Engine | Model notebook |
 |---|---|
-| **llama.cpp** (`llama/`) | [`muse-glimmer-1.5-30b-q4`](a100/llama/muse-glimmer-1.5-30b-q4.ipynb), [`mistral-5-nano-mxfp4-q8`](a100/llama/mistral-5-nano-mxfp4-q8.ipynb) |
+| **llama.cpp** (`llama/`) | [`mistral-5-nano-mxfp4-q8`](a100/llama/mistral-5-nano-mxfp4-q8.ipynb) |
+| **vLLM** (`vllm/`) | [`muse-glimmer-1.5-30b-bf16-vllm`](a100/vllm/muse-glimmer-1.5-30b-bf16-vllm.ipynb) |
 | **SGLang** (`sglang/`) | [`qwen3.8-27b-w4a16-sglang`](a100/sglang/qwen3.8-27b-w4a16-sglang.ipynb) |
 | **Strata** (`strata/`) | [`flash-next-gyro-s`](a100/strata/flash-next-gyro-s.ipynb), [`inkling-2-mini-sq-20`](a100/strata/inkling-2-mini-sq-20.ipynb), [`qwen4-35b-a3b-strata-balanced`](a100/strata/qwen4-35b-a3b-strata-balanced.ipynb) |
 | **Maya** (`maya/`) | [`glm-maya-s`](a100/maya/glm-maya-s.ipynb), [`hy4-flash-maya-l`](a100/maya/hy4-flash-maya-l.ipynb), [`deepseek-v4.1-flash-1214-maya-iq2-xxs`](a100/maya/deepseek-v4.1-flash-1214-maya-iq2-xxs.ipynb), [`deepseek-v4.1-flash-1214-maya-iq1-m`](a100/maya/deepseek-v4.1-flash-1214-maya-iq1-m.ipynb) |
@@ -35,8 +36,7 @@ OpenAI-compatible API), and keeps the weights and engine builds on Google Drive.
 
 | Engine | Model notebook |
 |---|---|
-| **llama.cpp** (`llama/`) | [`muse-glimmer-1.5-30b-q4`](g4-rtx-pro6000/llama/muse-glimmer-1.5-30b-q4.ipynb) |
-| **SGLang** (`sglang/`) | [`qwen3.8-27b-w4a16-sglang`](g4-rtx-pro6000/sglang/qwen3.8-27b-w4a16-sglang.ipynb) |
+| **SGLang** (`sglang/`) | [`qwen3.8-27b-w4a16-sglang`](g4-rtx-pro6000/sglang/qwen3.8-27b-w4a16-sglang.ipynb), [`muse-glimmer-1.5-30b-nvfp4-sglang`](g4-rtx-pro6000/sglang/muse-glimmer-1.5-30b-nvfp4-sglang.ipynb) |
 | **Strata** (`strata/`) | [`inkling-2-mini-sq-20`](g4-rtx-pro6000/strata/inkling-2-mini-sq-20.ipynb), [`flash-next-gyro-s`](g4-rtx-pro6000/strata/flash-next-gyro-s.ipynb) |
 | **Maya** (`maya/`) | [`glm-maya-s`](g4-rtx-pro6000/maya/glm-maya-s.ipynb), [`hy4-flash-maya-l`](g4-rtx-pro6000/maya/hy4-flash-maya-l.ipynb), [`deepseek-v4.1-flash-1214-maya-iq1-m`](g4-rtx-pro6000/maya/deepseek-v4.1-flash-1214-maya-iq1-m.ipynb), [`inkling-2-small-iq2-xxs-mix`](g4-rtx-pro6000/maya/inkling-2-small-iq2-xxs-mix.ipynb), [`minimax-m3.1-flash-maya-s`](g4-rtx-pro6000/maya/minimax-m3.1-flash-maya-s.ipynb), [`glm-5.3-maya-xs`](g4-rtx-pro6000/maya/glm-5.3-maya-xs.ipynb) |
 | **ComfyUI** (`comfyui/`) | [`qwen-image-2.1-turbo-bf16-comfy`](g4-rtx-pro6000/comfyui/qwen-image-2.1-turbo-bf16-comfy.ipynb), [`qwen-image-2.1-bf16-comfy`](g4-rtx-pro6000/comfyui/qwen-image-2.1-bf16-comfy.ipynb), [`flux3-klein-comfy`](g4-rtx-pro6000/comfyui/flux3-klein-comfy.ipynb), [`minimax-h3-image-g4-comfy`](g4-rtx-pro6000/comfyui/minimax-h3-image-g4-comfy.ipynb), [`minimax-h3-g4-comfy`](g4-rtx-pro6000/comfyui/minimax-h3-g4-comfy.ipynb) |

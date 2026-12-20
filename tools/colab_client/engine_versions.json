@@ -99,6 +99,8 @@
     "tested": null
   },
   "vllm": {
+    "glimmer_ref": "6194ca62d3446aa0405454cd3baf69d51966e865",
+    "glimmer_wheel": "0baddc70506291acb8871dd02b444fe83e13fa4f",
     "package": "vllm",
     "source": "pypi",
     "track": "pypi",
@@ -109,6 +111,7 @@
     "updated": "2026-11-22"
   },
   "sglang": {
+    "glimmer_ref": "fe4a794aaf700b3800eaa78a699262dc09740e81",
     "package": "sglang",
     "source": "pypi",
     "track": "pypi",
