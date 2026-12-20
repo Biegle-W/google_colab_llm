@@ -15,20 +15,22 @@ engine and serves only that model. Settings: `settings/settings_<engine>.json`.
 | Model | Best on Colab (researched) | Also OK | Avoid on single Colab GPU |
 |---|---|---|---|
 | **Qwen2.5-3B-Instruct** | [Transformers FP16 on T4](../notebooks/t4/transformers/qwen2.5-3b-instruct-fp16.ipynb) with 16K context and client-side tool execution | Google gateway with Mac dsh | Image and video requests |
-| **Qwen3.8-27B** | **vLLM W4A16/FP8** or **SGLang W4A16** or **TensorFold EXL3+DFlash2**; on G4 also **HyperQwen** / **NInfer** | llama.cpp Q4 | HyperQwen speculation on A100 (sm80 fault) |
-| **Qwen3.8-Flash-Next** | **Strata** (ISTA / Gyro / Swift) | llama.cpp Unsloth GGUF | Official vLLM/SGLang (multi-GPU) |
-| **Qwen4-35B-A3B** | G4: **NInfer** NVFP4 + DFlash2 or **Basalt** NVFP4 + DFlash2; L4: **Strata** Balanced + MTP; A100 80 GB: llama.cpp Q8_0 + MTP (measured 69 tok/s) vs **Strata** Ultra + MTP | llama.cpp Q8_0 / Q4_K_M | vLLM / SGLang (no pip release with Qwen4 yet) |
-| **Muse Glimmer 1.5 30B** | llama.cpp b13518: Q8_0 + DFlash 2 on G4 / A100 80 GB, Meta's INT4 Q4_K on L4 (untested on Colab) | Basalt NVFP4 pack once v0.10.0 has a release | vLLM / SGLang / NInfer / Strata (no release with 1.5 support yet) |
+| **Qwen3.8-27B** | **SGLang W4A16** across L4, A100 and G4, shared with **HyperQwen** on G4 | llama.cpp Q4 | HyperQwen speculation on A100 (sm80 fault) |
+| **Qwen3.8-Flash-Next** | **Strata** Gyro-S on L4, A100 and G4 | llama.cpp Unsloth GGUF | Official vLLM/SGLang (multi-GPU) |
+| **Qwen4-35B-A3B** | G4: **NInfer** NVFP4 + DFlash2 or **Basalt** NVFP4 + DFlash2; L4 and A100 80 GB: **Strata** Balanced + MTP | Pending validation | vLLM / SGLang (no pip release with Qwen4 yet) |
+| **Muse Glimmer 1.5 30B** | llama.cpp b13518: INT4 Q4_K + DFlash 2 on G4, A100 80 GB and L4 (untested on Colab) | Basalt NVFP4 pack once v0.10.0 has a release | vLLM / SGLang / NInfer / Strata (no release with 1.5 support yet) |
 | **Mistral 5 Nano Preview** | G4: **Basalt** v0.9.0 MXFP4 + MTP (untested on Colab) | A100 80 GB: llama.cpp b13518 MXFP4-Q8_0 GGUF (experimental, no published CUDA run) | Mistral's vLLM fork (H100 / H200 class only); L4 has no pack on an engine here |
 | **Qwen3.6-35B-A3B** | **Strata** (`--family qwen36`) or vLLM FP8 | llama.cpp Unsloth | — |
 | **GLM-5.3-Flash** | **Maya** (Maya-S24 / Maya-S / Maya-XS) | llama.cpp Unsloth GGUF (experimental) | Official vLLM/SGLang (TP4–8) |
 | **DeepSeek V4.1 Flash** | [G4 1214 IQ1_M](g4-rtx-pro6000/maya/deepseek-v4.1-flash-1214-maya-iq1-m.ipynb), [A100 1214 IQ2_XXS](a100/maya/deepseek-v4.1-flash-1214-maya-iq2-xxs.ipynb), [A100 1214 IQ1_M](a100/maya/deepseek-v4.1-flash-1214-maya-iq1-m.ipynb) | Indexed Drive GGUFs only. GPU runs pending. | llama.cpp suspended, Strata support dropped |
+| **Inkling 2 Mini** | Strata SQ-20 on L4, A100 and G4 | — | — |
+| **Hy4 Flash** | Maya L on A100 and G4 | — | — |
 | **Inkling 2 Small** | [G4 Maya IQ2_XXS-mix](g4-rtx-pro6000/maya/inkling-2-small-iq2-xxs-mix.ipynb) | Experimental, 16K | — |
 | **MiniMax-M3.1-Flash** | [G4 Maya-S](g4-rtx-pro6000/maya/minimax-m3.1-flash-maya-s.ipynb) | Sparsa (experimental) | stock llama.cpp / Diffusers |
 | **GLM-5.3 744B** | [G4 Maya-XS](g4-rtx-pro6000/maya/glm-5.3-maya-xs.ipynb) | Experimental, 16K | — |
 | **Nemotron-3.5-Bolt-74B** | **llama.cpp native IQ2** (workstation selected) | vLLM W4A16 experimental | — |
 | **Sage-A1.5 / Ornith-1.5** | llama.cpp Q4 / vLLM FP8 (Sage) | — | Ornith needs G4-class VRAM |
-| **Qwen-Image-2.1** | **ComfyUI**: Turbo INT8 + INT8 encoder (L4); Turbo / base BF16 (A100, G4) | Diffusers NF4 / BF16 | — |
+| **Qwen-Image-2.1** | **ComfyUI**: Turbo INT8 + INT8 encoder (L4); Turbo / base BF16 (A100, G4) | Shared ComfyUI components | — |
 | **FLUX.3 Klein** | **ComfyUI** | — | Diffusers hub (not catalogued) |
 | **MiniMax-H3** | **ComfyUI** (`/v1/videos/generations`): pruned INT8 (L4), INT8 + INT8 encoder (A100), INT8 + NVFP4 encoder (G4); Turbo 8-step LoRA | **Tela** on the same files (L4 / G4 only), to be measured against ComfyUI | Diffusers (no H3 pipeline); Tela on the A100 (no sm_80 kernels) |
 
@@ -42,7 +44,7 @@ A roundup of 38+ user posts (numbers not strictly comparable: quant, context, MT
 - 16-24 GB cards: Strata with Unsloth UD-IQ4_XS + MTP 180-300 tok/s (4070 Ti SUPER 182-219 vs llama.cpp 48.6;
   3090 221). Strata has no real batching (2-4 streams barely beat one); Seppia (DFlash2) beat Strata on the 3090.
 - No A100 or L4 posts. What this repo does with it: G4 gets NInfer and Basalt notebooks for Qwen4, the L4 and the
-  A100 get Strata's own Qwen4 builds next to llama.cpp, until a Colab run decides.
+  A100 share Strata Balanced.
 
 ## Official references
 
