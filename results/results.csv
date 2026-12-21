@@ -72,3 +72,4 @@ l4,Diffusers,sdxl-turbo,image,,,,,131,3,,2026-11-26
 a100,Strata,qwen4-35b-a3b-strata-balanced,chat,3354,0.96,3232,115.2,325.3,,,2026-12-21
 a100,llama.cpp,mistral-5-nano-mxfp4-q8,chat,1714,1.86,3182,84.1,,,,2026-12-21
 a100,Maya,glm-maya-s,chat,987,2.99,2946,41.6,1623.9,,,2026-12-21
+a100,vLLM,muse-glimmer-1.5-30b-bf16-vllm,chat,2594,1.14,2957,9.9,162.8,,,2026-12-21
