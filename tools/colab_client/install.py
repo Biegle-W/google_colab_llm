@@ -387,7 +387,8 @@ MAYA_BUILD_PARTS = ("build", ".venv")     # what Maya's setup.sh makes at the fi
 def maya_build_tar(builds_dir, arch, root=None):
     """Maya's compiled engine for one GPU architecture. Maya stamps a build with the archs it was compiled for and
     rebuilds for any other, so the A100 (sm80) and G4 (sm120) builds are kept apart."""
-    version = MAYA_LARGE_VERSION if root and Path(root).name == f"project-maya-{MAYA_LARGE_VERSION}" else MAYA_VERSION
+    name = Path(root).name if root else ""       # a checkout of another release carries its version in its name
+    version = name[len("project-maya-"):] if name.startswith("project-maya-v") else MAYA_VERSION
     return os.path.join(builds_dir, _versioned("maya_build", version) + f"_sm{arch}.tar")
 
 
@@ -431,11 +432,15 @@ def save_maya_build(root, builds_dir, arch, run=sh, log=print):
     return True
 
 
-def ensure_maya(builds_dir, refresh=False, run=sh, log=print, arch=None, large=False):
+def ensure_maya(builds_dir, refresh=False, run=sh, log=print, arch=None, large=False, version=None):
     """Project Maya (git clone; its ./setup.sh runs at the first model load) in /content/project-maya.
 
+    `version`: a model that needs another release than the pin (`maya_version` in the catalog) gets that release in
+    its own folder, /content/project-maya-<version>, with its own engine build, so the other models keep theirs.
+
     With `arch`, this GPU's saved engine build (see save_maya_build) is unpacked into it as well."""
-    version = MAYA_LARGE_VERSION if large else MAYA_VERSION
+    own = bool(large or version)
+    version = version or (MAYA_LARGE_VERSION if large else MAYA_VERSION)
     def ready(root):
         ok = os.path.isfile(os.path.join(root, "setup.sh")) and os.path.exists(os.path.join(root, ".pybin", "python3"))
         return root if ok else None
@@ -452,7 +457,7 @@ def ensure_maya(builds_dir, refresh=False, run=sh, log=print, arch=None, large=F
         run(f"{qpy} -m pip install -q uv && {uv} python install 3.12")
         py = run(f"{uv} python find --managed-python 3.12").strip().splitlines()[-1]
         run(f"mkdir -p {qroot}/.pybin && ln -sf {shlex.quote(py)} {qroot}/.pybin/python3 && ln -sf {shlex.quote(py)} {qroot}/.pybin/python")
-    name = _versioned("project-maya", version) if large else "project-maya"
+    name = _versioned("project-maya", version) if own else "project-maya"
     root = local_tree(name, builds_dir, ready, build, refresh, run, log, "Project Maya",
                       cache=_versioned("project-maya", version))
     if arch and not refresh:

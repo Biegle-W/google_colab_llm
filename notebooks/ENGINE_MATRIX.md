@@ -25,6 +25,8 @@ engine and serves only that model. Settings: `settings/settings_<engine>.json`.
 | **DeepSeek V4.1 Flash** | [G4 1214 IQ1_M](g4-rtx-pro6000/maya/deepseek-v4.1-flash-1214-maya-iq1-m.ipynb), [A100 1214 IQ2_XXS](a100/maya/deepseek-v4.1-flash-1214-maya-iq2-xxs.ipynb), [A100 1214 IQ1_M](a100/maya/deepseek-v4.1-flash-1214-maya-iq1-m.ipynb) | Indexed Drive GGUFs only. GPU runs pending. | llama.cpp suspended, Strata support dropped |
 | **Inkling 2 Mini** | Strata SQ-20 on L4, A100 and G4 | — | — |
 | **Hy4 Flash** | Maya L on A100 and G4 | — | — |
+| **Hy4.1 Flash** | [G4 Maya-L](g4-rtx-pro6000/maya/hy4.1-flash-maya-l.ipynb), [A100 Maya-L](a100/maya/hy4.1-flash-maya-l.ipynb), Maya v1.2.45 | Experimental, 32K. Strata v0.2.43 (AngelSlim GGUF) and Basalt builds from 2026-12-25 also run it with their own files | — |
+| **Agent Venus 125B** | [G4 llama.cpp IQ4_XS](g4-rtx-pro6000/llama/agent-venus-125b-iq4-xs.ipynb), [A100 llama.cpp IQ4_XS](a100/llama/agent-venus-125b-iq4-xs.ipynb), b13560 with MTP | Experimental, 32K | vLLM NVFP4 (133 GB, more than one card holds) and upstream's 4-GPU BF16 recipe |
 | **Inkling 2 Small** | [G4 Maya IQ2_XXS-mix](g4-rtx-pro6000/maya/inkling-2-small-iq2-xxs-mix.ipynb) | Experimental, 16K | — |
 | **MiniMax-M3.1-Flash** | [G4 Maya-S](g4-rtx-pro6000/maya/minimax-m3.1-flash-maya-s.ipynb) | Sparsa (experimental) | stock llama.cpp / Diffusers |
 | **GLM-5.3 744B** | [G4 Maya-XS](g4-rtx-pro6000/maya/glm-5.3-maya-xs.ipynb) | Experimental, 16K | — |
